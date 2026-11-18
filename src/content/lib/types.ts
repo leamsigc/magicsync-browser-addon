@@ -27,8 +27,11 @@ export interface TweetEntities {
   user_mentions?: Array<{screen_name: string}>
 }
 
+import type {PlatformId} from './platform'
+
 export interface Tweet {
   id: string
+  platform?: PlatformId
   id_str?: string
   rest_id?: string
   __typename?: string
@@ -61,6 +64,7 @@ export interface Tweet {
 
 export interface User {
   id: string
+  platform?: PlatformId
   uid?: string
   id_str?: string
   rest_id?: string
@@ -109,6 +113,7 @@ export interface Outlier {
 }
 
 export interface ScanPayload {
+  platform: PlatformId
   profile: {
     id: string
     screen_name: string
@@ -172,7 +177,10 @@ export interface GraphQLMessage {
   op: string
   queryId?: string
   text: string
+  platform?: PlatformId
   userId?: string
+  requestUserId?: string
+  requestUsername?: string
   requestCursor?: string
   limit?: RateLimit
 }
@@ -183,6 +191,7 @@ export interface AppProps {
   hideChatbox: boolean
   isCloseToMainColumn?: boolean
   panelWidth?: number
+  baseUrl?: string
   period: number
   visible: boolean
   sort: string

@@ -13,6 +13,17 @@ A Vue 3 + shadcn-vue reimplementation of the XOutlier browser extension. It rank
 - Hover post preview, one-click "Copy AI" markdown/prompt export, CSV/JSON export, and X share.
 - Theme (system/dark/dim/light) and layout settings; profile-header "Outliers" button.
 
+## Supported platforms
+
+- **X / Twitter** (`x.com`, `twitter.com`) — full support including active timeline sync.
+- **Instagram** (`instagram.com`) — passive capture of profile posts/reels while you browse. The same table, outlier scoring, sorting, exports, and stats-history are used. Instagram's profile payload exposes likes/comments but **not** view counts, so the outlier score falls back to engagement; the Views column shows `0`.
+- **Facebook / LinkedIn** — adapter scaffolds exist in `src/content/lib/platform.ts` for the roadmap; they are not wired up yet.
+
+Instagram collection relies on the page's own GraphQL traffic: open a profile and scroll so posts load. The panel fills automatically, and each subsequent visit records another stats snapshot (visible as a `+N` delta in the Views column).
+
+### Base URL
+Settings → Service → **Base URL** controls both the profile links (`<base>/<platform>/<handle>`) and the endpoint used for public scan uploads (`<base>/api/v1/ingest`, `<base>/api/v1/profile`). Default is `https://magicsync.dev/`. The value is shared with the background service worker via extension storage.
+
 ## Commands
 
 ```bash

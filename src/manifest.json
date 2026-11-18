@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/chrome-manifest.json",
   "name": "magicsyncdotdev",
   "short_name": "MagicSync",
-  "description": "Find any X (Twitter) profile's top organic outlier posts over 180 or 365 days. Filter boosted posts & copy to AI, CSV, or JSON.",
+  "description": "Find any X, Instagram, Facebook or LinkedIn profile's top organic posts. Filter boosted posts & copy to AI, CSV, or JSON.",
   "homepage_url": "https://magicsync.dev",
   "version": "1.2.5",
   "chromium:manifest_version": 3,
@@ -15,7 +15,9 @@
       }
     }
   },
-  "host_permissions": ["https://magicsync.dev/*"],
+  "permissions": ["storage"],
+  "firefox:permissions": ["storage", "https://magicsync.dev/*", "<all_urls>"],
+  "host_permissions": ["https://magicsync.dev/*", "<all_urls>"],
   "icons": {
     "16": "images/icon-16.png",
     "32": "images/icon-32.png",
@@ -53,7 +55,9 @@
         "https://twitter.com/*",
         "https://x.com/*",
         "https://pro.x.com/*",
-        "https://pro.twitter.com/*"
+        "https://pro.twitter.com/*",
+        "https://www.instagram.com/*",
+        "https://instagram.com/*"
       ],
       "js": ["listener.js"],
       "run_at": "document_start",
@@ -64,7 +68,9 @@
         "https://twitter.com/*",
         "https://x.com/*",
         "https://pro.x.com/*",
-        "https://pro.twitter.com/*"
+        "https://pro.twitter.com/*",
+        "https://www.instagram.com/*",
+        "https://instagram.com/*"
       ],
       "js": ["content/scripts.ts"],
       "run_at": "document_end"

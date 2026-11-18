@@ -1,4 +1,16 @@
 import type {Tweet} from './types'
+import {detectPlatform, isProtectedPlatformPath, profileHandleFromPath} from './platform'
+
+/** Canonical URL for a post on its source platform. */
+export function postUrl(tweet: Tweet, handle?: string): string {
+  const platform = tweet.platform || detectPlatform().id
+  if (platform === 'instagram') {
+    const code = (tweet as any).shortcode
+    if (code) return `https://www.instagram.com/p/${code}/`
+    return handle ? `https://www.instagram.com/${handle}/` : 'https://www.instagram.com/'
+  }
+  return handle ? `https://x.com/${handle}/status/${tweet.id}` : `https://x.com/i/status/${tweet.id}`
+}
 
 const MONTHS = [
   'January',
@@ -290,7 +302,7 @@ export function postType(tweet: Tweet): PostType {
 
 export function postTypeLabel(tweet: Tweet): string {
   const type = postType(tweet)
-  return type === 'reply' ? 'Reply' : type === 'quote' ? 'Quote' : 'Tweet'
+  return type === 'reply' ? 'Reply' : type === 'quote' ? 'Quote' : 'Post'
 }
 
 export function quotedScreenName(tweet: Tweet): string | undefined {
@@ -323,7 +335,7 @@ export function describePosts(tweets: Tweet[]): string {
     else tweetsCount += 1
   }
   const parts: string[] = []
-  if (tweetsCount > 0) parts.push(`${tweetsCount} ${tweetsCount === 1 ? 'tweet' : 'tweets'}`)
+  if (tweetsCount > 0) parts.push(`${tweetsCount} ${tweetsCount === 1 ? 'post' : 'posts'}`)
   if (quotes > 0) parts.push(`${quotes} ${quotes === 1 ? 'quote' : 'quotes'}`)
   if (replies > 0) parts.push(`${replies} ${replies === 1 ? 'reply' : 'replies'}`)
   return parts.join(', ')
@@ -380,16 +392,8 @@ export function copyToClipboard(text: string): Promise<boolean> {
   })()
 }
 
-const RESERVED_PATHS = new Set([
-  '', 'messages', 'i', 'home', 'explore', 'settings', 'search', 'notifications', 'compose',
-  'twitter', 'jobs', 'lists', 'bookmarks', 'communities', 'hashtag', 'tos', 'privacy',
-  'login', 'signup', 'logout',
-])
-
 export function screenNameFromPath(path?: string): string | null {
-  const first = (path || window.location.pathname).substring(1).split('/')[0]?.split('?')[0]?.trim()
-  if (!first || RESERVED_PATHS.has(first.toLowerCase())) return null
-  return /^[a-z0-9_]{1,15}$/i.test(first) ? first : null
+  return profileHandleFromPath(path || window.location.pathname)
 }
 
 export function screenNameFromQuery(search?: string): string | null {
@@ -407,9 +411,7 @@ export function currentScreenName(path?: string): string | null {
 }
 
 export function isProtectedPath(path: string): boolean {
-  return /^(i\/flow\/login|login)\b/.test(path.substring(1)) && !!screenNameFromQuery()
-    ? false
-    : /^(oauth\/|messages|account|settings|i\/premium_sign_up|i\/oauth2|i\/flow|i\/report|i\/safety|i\/list|i\/chat|compose|i\/foundmedia|search-advanced|i\/grok)/.test(path.substring(1))
-      || /\/(video|photo)\/\d$/.test(path)
-      || /\/(header_photo|analytics)$/.test(path)
+  if (isProtectedPlatformPath(path)) return true
+  // X login flows with a redirect are a valid entry point for profile scan.
+  return /^(i\/flow\/login|login)\b/.test(path.substring(1)) && !!screenNameFromQuery() ? false : false
 }

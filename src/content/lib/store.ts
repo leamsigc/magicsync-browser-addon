@@ -1,5 +1,6 @@
 import {computed, reactive, ref} from 'vue'
 import {isProtectedPath} from './format'
+import {BASE_URL_STORAGE_KEY, DEFAULT_BASE_URL, normalizeBaseUrl} from '../../lib/base-url'
 import type {AppProps} from './types'
 
 const PROPS_KEY = '__MS_VISION__PROPS'
@@ -14,6 +15,7 @@ export const DEFAULT_APP_PROPS: AppProps = {
   sort: 'outlier_score',
   desc: true,
   shareCommunityCache: true,
+  baseUrl: DEFAULT_BASE_URL,
 }
 
 function readProps(): AppProps {
@@ -35,6 +37,16 @@ export function updateAppProps(patch: Partial<AppProps>): void {
   try {
     localStorage.setItem(PROPS_KEY, JSON.stringify({...appProps}))
   } catch { /* ignore */ }
+  // Mirror the base URL to extension storage so the background worker uses it too.
+  if (patch.baseUrl !== undefined && typeof chrome !== 'undefined' && chrome.storage?.local) {
+    try {
+      chrome.storage.local.set({[BASE_URL_STORAGE_KEY]: normalizeBaseUrl(patch.baseUrl)})
+    } catch { /* ignore */ }
+  }
+}
+
+export function getBaseUrl(): string {
+  return normalizeBaseUrl(appProps.baseUrl)
 }
 
 window.addEventListener(COPIED_EVENT, () => {

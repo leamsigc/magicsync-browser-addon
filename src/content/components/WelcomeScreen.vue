@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 import AppIcon from './AppIcon.vue'
-import {SITE_URL} from '../lib/exports'
+import {siteUrl, siteProfileUrl} from '../lib/exports'
 import {currentScreenName} from '../lib/format'
+import {detectPlatform} from '../lib/platform'
 
 const props = withDefaults(defineProps<{screenName?: string; embedded?: boolean; onNavigateToSettings?: () => void}>(), {
   embedded: false,
 })
 
+const loginUrl = computed(() => detectPlatform().id === 'instagram' ? 'https://www.instagram.com/accounts/login/' : 'https://x.com/i/flow/login')
+const platformLabel = computed(() => detectPlatform().label)
 const handle = computed(() => (props.screenName || currentScreenName() || '').replace(/^@/, '').trim() || null)
 
 const samples = [
@@ -42,11 +45,11 @@ const tierClass: Record<string, string> = {
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />@{{ handle }}
         </span>
         <p class="mt-2.5 max-w-[310px] text-center text-[13.5px] leading-[20px] text-muted-foreground text-balance">
-          View @{{ handle }}'s ranked outlier posts on {{ SITE_URL }}, or log in to X to scan their full timeline in this panel.
+          View @{{ handle }}'s ranked posts on {{ siteUrl() }}, or log in to {{ platformLabel }} to scan their full timeline in this panel.
         </p>
       </template>
       <p v-else class="mt-2 max-w-[300px] text-center text-[14px] leading-[21px] text-muted-foreground text-balance">
-        Find any X profile's top organic outlier posts and copy them to AI in one click.
+        Find any profile's top organic posts and copy them to AI in one click.
       </p>
 
       <div aria-hidden="true" class="card mt-6 w-full max-w-[340px] overflow-hidden text-[12.5px] select-none">
@@ -59,23 +62,23 @@ const tierClass: Record<string, string> = {
       </div>
 
       <template v-if="handle">
-        <a :href="`${SITE_URL}/u/${encodeURIComponent(handle)}`" target="_blank" rel="noreferrer" class="btn-primary mt-6 h-11 w-full max-w-[340px] px-4 text-[14.5px]">
+        <a :href="siteProfileUrl(handle)" target="_blank" rel="noreferrer" class="btn-primary mt-6 h-11 w-full max-w-[340px] px-4 text-[14.5px]">
           <AppIcon name="sparkle" :size="16" />
-          <span class="truncate">View @{{ handle }} on {{ SITE_URL }} ↗</span>
+          <span class="truncate">View @{{ handle }} on {{ siteUrl() }} ↗</span>
         </a>
-        <a href="https://x.com/i/flow/login" class="btn-secondary mt-2.5 h-10 w-full max-w-[340px] px-4 text-[13.5px]">
+        <a :href="loginUrl" class="btn-secondary mt-2.5 h-10 w-full max-w-[340px] px-4 text-[13.5px]">
           <AppIcon name="x" :size="15" />
-          Log in to X to start
+          Log in to {{ platformLabel }} to start
         </a>
       </template>
       <template v-else>
-        <a href="https://x.com/i/flow/login" class="btn-primary mt-6 h-11 w-full max-w-[340px] px-4 text-[15px]">
+        <a :href="loginUrl" class="btn-primary mt-6 h-11 w-full max-w-[340px] px-4 text-[15px]">
           <AppIcon name="x" :size="17" />
-          Log in to X to start
+          Log in to {{ platformLabel }} to start
         </a>
-        <a :href="`${SITE_URL}/leaderboard`" target="_blank" rel="noreferrer" class="btn-secondary mt-2.5 h-10 w-full max-w-[340px] px-4 text-[13.5px]">
+        <a :href="`${siteUrl()}/leaderboard`" target="_blank" rel="noreferrer" class="btn-secondary mt-2.5 h-10 w-full max-w-[340px] px-4 text-[13.5px]">
           <AppIcon name="chart" :size="15" />
-          Browse top outliers on {{ SITE_URL }} ↗
+          Browse top outliers on {{ siteUrl() }} ↗
         </a>
       </template>
 

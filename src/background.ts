@@ -1,7 +1,23 @@
+import {BASE_URL_STORAGE_KEY, DEFAULT_BASE_URL, normalizeBaseUrl} from "./lib/base-url";
+
 "use strict";
 
 (() => {
-  const API = "https://magicsync.dev";
+  let API = DEFAULT_BASE_URL;
+
+  // Keep the API base URL in sync with the configurable setting in the content script.
+  try {
+    if (chrome.storage?.local) {
+      chrome.storage.local.get(BASE_URL_STORAGE_KEY, (result) => {
+        API = normalizeBaseUrl(result?.[BASE_URL_STORAGE_KEY]);
+      });
+      chrome.storage.onChanged?.addListener((changes, area) => {
+        if (area === "local" && changes[BASE_URL_STORAGE_KEY]) {
+          API = normalizeBaseUrl(changes[BASE_URL_STORAGE_KEY].newValue);
+        }
+      });
+    }
+  } catch {}
 
   // Module-level stores: one caches profile lookups, the other stages scans
   // until its debounce timer flushes them to the ingest endpoint.
@@ -36,6 +52,7 @@
   }
 
   interface ScanEntry {
+    platform: string;
     profile: Profile;
     tweets: Tweet[];
     deletedIds: Set<string | number>;
@@ -44,6 +61,7 @@
   }
 
   interface PublishPayload {
+    platform?: string;
     profile?: Profile;
     tweets?: Tweet[];
     deleted_ids?: unknown;
@@ -53,6 +71,7 @@
   interface ExtensionMessage {
     type?: string;
     screenName?: string;
+    platform?: string;
     payload?: PublishPayload;
   }
 
@@ -61,7 +80,7 @@
       if (!message || typeof message != "object") return false;
 
       if (message.type === "ms:get-profile" && typeof message.screenName == "string") {
-        getProfile(message.screenName)
+        getProfile(message.screenName, message.platform)
           .then((result) => sendResponse(result))
           .catch(() => sendResponse({profile: null, tweets: []}));
         return true;
@@ -76,16 +95,17 @@
     }
   );
 
-  async function getProfile(screenName: string): Promise<ProfileResult> {
+  async function getProfile(screenName: string, platform = "x"): Promise<ProfileResult> {
     let name = screenName.replace(/^@/, "").trim();
-    if (!/^[A-Za-z0-9_]{1,15}$/.test(name)) return {profile: null, tweets: []};
+    const handleOk = platform === "instagram" ? /^[A-Za-z0-9._]{1,30}$/.test(name) : /^[A-Za-z0-9_]{1,15}$/.test(name);
+    if (!handleOk) return {profile: null, tweets: []};
 
-    let key = name.toLowerCase();
+    let key = `${platform}:${name.toLowerCase()}`;
     let cached = profileCache.get(key);
     if (cached && Date.now() - cached.ts < 3e5) return cached.data;
 
     try {
-      let response = await fetch(`${API}/api/v1/profile/${encodeURIComponent(name)}`, {
+      let response = await fetch(`${API}/api/v1/profile/${encodeURIComponent(name)}?platform=${encodeURIComponent(platform)}`, {
         credentials: "omit",
         headers: {
           "x-ms-client": "extension"
@@ -108,14 +128,17 @@
 
   function publishScan(payload: PublishPayload): void {
     let name = payload?.profile?.screen_name?.replace(/^@/, "").trim() || "";
-    if (!/^[A-Za-z0-9_]{1,15}$/.test(name) || !Array.isArray(payload.tweets)) return;
+    const platform = payload?.platform || "x";
+    const handleOk = platform === "instagram" ? /^[A-Za-z0-9._]{1,30}$/.test(name) : /^[A-Za-z0-9_]{1,15}$/.test(name);
+    if (!handleOk || !Array.isArray(payload.tweets)) return;
 
-    let key = name.toLowerCase();
+    let key = `${platform}:${name.toLowerCase()}`;
     let entry = scanStore.get(key);
     if (entry) {
       entry.profile = payload.profile!;
     } else {
       entry = {
+        platform,
         profile: payload.profile!,
         tweets: [],
         deletedIds: new Set()
@@ -125,7 +148,9 @@
 
     let tweets = payload.tweets
       .filter((n) => !!n?.id)
-      .sort((n, m) => (m.views || 0) - (n.views || 0))
+      .sort((n, m) => platform === "instagram"
+        ? (Number(m.likes) || 0) - (Number(n.likes) || 0)
+        : (Number(m.views) || 0) - (Number(n.views) || 0))
       .slice(0, 1e3);
     entry.tweets = tweets;
 
@@ -196,6 +221,7 @@
             "content-type": "application/json"
           },
           body: JSON.stringify({
+            platform: entry.platform,
             profile: entry.profile,
             tweets,
             ...(deletedIds.length ? {deleted_ids: deletedIds} : {}),

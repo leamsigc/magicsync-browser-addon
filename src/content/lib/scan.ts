@@ -14,7 +14,11 @@ import {
 import {fetchTimelinePage, normalizeUser, parseProfileTimeline, TIMELINE_OPS, unwrapVisibility, updateQueryIds} from './api'
 import {getAppProps, getFetchLimit as fetchLimit, updateAppProps} from './store'
 import {isQuote, isReply, isRetweet} from './format'
+import {detectPlatform, getPlatform} from './platform'
+import {installAllPlatformParsers} from './instagram-api'
 import type {GraphQLMessage, RateLimit, ScanPayload, TimelineCoverage, Tweet, User} from './types'
+
+installAllPlatformParsers()
 
 export const PASSIVE_USER_EVENT = 'ms-passive-user'
 export const PASSIVE_TWEETS_EVENT = 'ms-passive-tweets'
@@ -50,13 +54,15 @@ export function installGqlListener(): () => void {
 }
 
 function handleGqlMessage(message: GraphQLMessage): void {
-  updateQueryIds(message.op, message.queryId)
-  if (message.limit && TIMELINE_OPS_SET.has(message.op)) {
+  const platform = message.platform || detectPlatform().id
+  const adapter = getPlatform(platform)
+  if (platform === 'x') updateQueryIds(message.op, message.queryId)
+  if (message.limit && adapter.isTimelineOp(message.op)) {
     const log = getAppProps().requestLog || {}
-    updateAppProps({requestLog: {...log, [message.op]: {limit: message.limit}}})
+    updateAppProps({requestLog: {...log, [`${platform}:${message.op}`]: {limit: message.limit}}})
   }
   if (!message.text) return
-  const fingerprint = `${message.op}:${message.text.length}:${message.text.slice(0, 64)}:${message.text.slice(-64)}`
+  const fingerprint = `${platform}:${message.op}:${message.text.length}:${message.text.slice(0, 64)}:${message.text.slice(-64)}`
   if (seenMessages.has(fingerprint)) return
   if (seenMessages.size > 200) seenMessages.clear()
   seenMessages.add(fingerprint)
@@ -67,27 +73,22 @@ function handleGqlMessage(message: GraphQLMessage): void {
   } catch {
     return
   }
-  normalizeUser(payload)
-  unwrapVisibility(payload)
 
   try {
-    if (message.op === 'UserByScreenName' || message.op === 'UserByRestId') {
-      const result = payload.data?.user?.result
-      const users = result ? [result] : []
-      insertUsers(users)
-      const user = cleanUser(users.shift())
-      if (user?.id && user?.screen_name) window.dispatchEvent(new CustomEvent(PASSIVE_USER_EVENT, {detail: user}))
-      return
+    if (platform === 'x') {
+      normalizeUser(payload)
+      unwrapVisibility(payload)
     }
-    if (message.op === 'ProfileSpotlightsQuery') {
-      const result = payload?.data?.user_result_by_screen_name?.result
-      if (result?.rest_id && result?.core?.screen_name) {
-        const user = cleanUser(result)
-        if (user?.id && user?.screen_name) window.dispatchEvent(new CustomEvent(PASSIVE_USER_EVENT, {detail: user}))
+
+    if (adapter.isProfileOp(message.op)) {
+      const user = adapter.parseProfile(payload)
+      if (user?.id && user?.screen_name) {
+        insertUsers([user])
+        window.dispatchEvent(new CustomEvent(PASSIVE_USER_EVENT, {detail: user}))
       }
       return
     }
-    if (message.op === 'UsersByRestIds' || message.op === 'UsersByScreenNames') {
+    if (platform === 'x' && (message.op === 'UsersByRestIds' || message.op === 'UsersByScreenNames')) {
       const entries = Array.isArray(payload.data?.users) ? payload.data.users : []
       const users = entries.map((entry: any) => entry?.result).filter(Boolean).map(cleanUser).filter(Boolean)
       insertUsers(users)
@@ -96,20 +97,21 @@ function handleGqlMessage(message: GraphQLMessage): void {
       }
       return
     }
-    if (TIMELINE_OPS_SET.has(message.op)) {
-      const page = parseProfileTimeline(payload)
+    if (adapter.isTimelineOp(message.op)) {
+      const page = adapter.parseTimeline(payload, message.userId || message.requestUserId)
       for (const user of page.users) {
         if (user?.id && user?.screen_name) window.dispatchEvent(new CustomEvent(PASSIVE_USER_EVENT, {detail: user}))
       }
       if (page.tweets.length > 0) {
-        const author = page.users.find((user) => user.id === message.userId)
-        saveCapturedTweets(page.tweets, page.cursor, {
+        const pageWithPlatform = {...page, tweets: page.tweets.map((t) => ({...t, platform}))}
+        const author = page.users.find((user) => user.id === (message.userId || message.requestUserId))
+        saveCapturedTweets(pageWithPlatform.tweets, page.cursor, {
           op: message.op,
-          userId: message.userId,
+          userId: message.userId || message.requestUserId,
           requestCursor: message.requestCursor,
           pinnedIds: author?.pinned_tweet_ids_str || [],
         }).then(() => {
-          window.dispatchEvent(new CustomEvent(PASSIVE_TWEETS_EVENT, {detail: page}))
+          window.dispatchEvent(new CustomEvent(PASSIVE_TWEETS_EVENT, {detail: pageWithPlatform}))
         }).catch((error) => console.warn('[passiveCapture] save failed:', error))
       }
     }
@@ -271,12 +273,14 @@ function fingerprint(tweets: Tweet[], deleted: string[], range?: {fromMs: number
 /** Reads a cached profile + tweets from the background (shared community cache). */
 export async function getCachedProfile(screenName: string): Promise<{profile?: any; tweets: Tweet[]} | null> {
   const name = screenName.replace(/^@/, '').trim()
-  if (!/^[A-Za-z0-9_]{1,15}$/.test(name) || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return null
+  const platform = detectPlatform().id
+  const handleOk = platform === 'instagram' ? /^[A-Za-z0-9._]{1,30}$/.test(name) : /^[A-Za-z0-9_]{1,15}$/.test(name)
+  if (!handleOk || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return null
   try {
     const response = await new Promise<any>((resolve) => {
       const timer = setTimeout(() => resolve(null), 4500)
       try {
-        chrome.runtime.sendMessage({type: 'ms:get-profile', screenName: name}, (answer: any) => {
+        chrome.runtime.sendMessage({type: 'ms:get-profile', screenName: name, platform: detectPlatform().id}, (answer: any) => {
           clearTimeout(timer)
           if (chrome.runtime.lastError) {
             resolve(null)
@@ -304,6 +308,7 @@ function normalizeCachedProfile(profile: any): any | null {
   if (!profile?.id || !profile?.screen_name) return null
   return {
     id: String(profile.id),
+    platform: detectPlatform().id,
     uid: String(profile.id),
     screen_name: String(profile.screen_name),
     name: String(profile.name || profile.screen_name),
@@ -320,6 +325,7 @@ function normalizeCachedProfile(profile: any): any | null {
 function normalizeCachedTweet(tweet: any, userId: string): Tweet {
   return {
     id: String(tweet.id || ''),
+    platform: detectPlatform().id,
     created_at: Number(tweet.created_at) || 0,
     full_text: typeof tweet.full_text === 'string' ? tweet.full_text : '',
     user_id_str: userId,
@@ -351,13 +357,20 @@ export async function publishLocalScan(user: User): Promise<void> {
 
 export async function publishScan(user: User, tweets: Tweet[]): Promise<void> {
   if (!shareEnabled() || user.protected || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return
+  const platform = user.platform || detectPlatform().id
   const screenName = (user.screen_name || '').replace(/^@/, '').trim()
   const id = user.uid || user.id_str || user.id
-  if (!/^[A-Za-z0-9_]{1,15}$/.test(screenName) || !/^\d{1,25}$/.test(String(id))) return
+  // X handles: 1-15 [A-Za-z0-9_]; Instagram: 1-30 [A-Za-z0-9._]
+  const handleOk = platform === 'instagram'
+    ? /^[A-Za-z0-9._]{1,30}$/.test(screenName)
+    : /^[A-Za-z0-9_]{1,15}$/.test(screenName)
+  if (!handleOk || !/^\d{1,25}$/.test(String(id))) return
 
   const visible = tweets
     .filter((tweet) => tweet.id && /^\d{10,25}$/.test(tweet.id) && !isRetweet(tweet))
-    .sort((a, b) => (b.view_count || 0) - (a.view_count || 0))
+    .sort((a, b) => platform === 'instagram'
+      ? (b.favorite_count || 0) - (a.favorite_count || 0)
+      : (b.view_count || 0) - (a.view_count || 0))
     .slice(0, MAX_TWEETS)
   const seen = new Set(tweets.map((tweet) => tweet.id))
   const existing = deletedIds.get(String(id))
@@ -365,7 +378,7 @@ export async function publishScan(user: User, tweets: Tweet[]): Promise<void> {
   const range = syncedRanges.get(String(id))
   if (!visible.length && !deleted.length) return
 
-  const key = screenName.toLowerCase()
+  const key = `${platform}:${screenName.toLowerCase()}`
   const signature = fingerprint(visible, deleted, range)
   if (lastPublished.get(key) === signature) return
   lastPublished.set(key, signature)
@@ -373,6 +386,7 @@ export async function publishScan(user: User, tweets: Tweet[]): Promise<void> {
   syncedRanges.delete(String(id))
 
   const payload: ScanPayload = {
+    platform,
     profile: {
       id: String(id),
       screen_name: screenName,

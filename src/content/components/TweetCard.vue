@@ -5,10 +5,11 @@ import DropdownMenu from '../../components/ui/dropdown-menu/DropdownMenu.vue'
 import DropdownMenuContent from '../../components/ui/dropdown-menu/DropdownMenuContent.vue'
 import DropdownMenuItem from '../../components/ui/dropdown-menu/DropdownMenuItem.vue'
 import DropdownMenuTrigger from '../../components/ui/dropdown-menu/DropdownMenuTrigger.vue'
-import {formatCount, relativeTime, parseTweetText, unescapeHtml, isRetweet} from '../lib/format'
+import {formatCount, relativeTime, parseTweetText, unescapeHtml, isRetweet, postUrl} from '../lib/format'
 import {getPlainText} from '../lib/format'
 import {getOutlier, tierClass} from '../lib/analytics'
 import {getStatsHistory} from '../lib/db'
+import {detectPlatform} from '../lib/platform'
 import {copyToClipboard, markdownForPost, notifyCopied} from '../lib/exports'
 import {useToast} from './useToast'
 import type {Baseline, Outlier, StatsSnapshot, Tweet, User} from '../lib/types'
@@ -31,8 +32,11 @@ const repostedBySelf = computed(() => {
   const name = parsed.value.retweet_to_screen_name
   return isRepost.value && name === author.value?.screen_name
 })
-const permalink = computed(() => author.value ? `/${author.value.screen_name}/status/${tweet.value.id}` : '')
+const permalink = computed(() => postUrl(tweet.value, author.value?.screen_name))
 const media = computed(() => tweet.value.entities?.media || [])
+const isVideoMedia = (m: any) => m?.type === 'video' || /\.(mp4|mov)(\?|$)/i.test(m?.media_url_https || m?.media_url || m?.url || '')
+const videoMedia = computed(() => media.value.filter(isVideoMedia))
+const imageMedia = computed(() => media.value.filter((m) => !isVideoMedia(m)))
 const firstMedia = computed(() => media.value[0]?.source_status_id_str)
 const quoted = computed(() => {
   const result = tweet.value.quoted_status_result?.result
@@ -70,6 +74,10 @@ function navigate(href: string): void {
   if (href.startsWith('/')) window.location.href = `https://x.com${href}`
   else window.location.href = href
 }
+
+const profileHref = computed(() => author.value?.screen_name
+  ? `https://${detectPlatform().id === 'instagram' ? 'www.instagram.com' : 'x.com'}/${author.value.screen_name}`
+  : '#')
 
 function openLink(event: MouseEvent): void {
   const anchor = (event.target as HTMLElement)?.closest?.('a')
@@ -137,7 +145,7 @@ async function copyText(): Promise<void> {
 
       <div class="flex-1 min-w-0 max-w-full w-full flex flex-col min-h-0">
         <div class="mb-4 relative whitespace-nowrap flex flex-row gap-3">
-          <a :href="`/${author?.screen_name}`" class="block rounded-full overflow-hidden shrink-0" style="height: 40px; width: 40px" @click.prevent.stop="navigate(`/${author?.screen_name}`)">
+          <a :href="profileHref" class="block rounded-full overflow-hidden shrink-0" style="height: 40px; width: 40px" @click.prevent.stop="navigate(profileHref)">
             <img
               :src="author?.profile_image_url_https?.replace('normal', '200x200')"
               :alt="author?.name || ''"
@@ -145,13 +153,13 @@ async function copyText(): Promise<void> {
             />
           </a>
           <div class="flex flex-col max-w-full">
-            <a :href="`/${author?.screen_name}`" class="font-semibold flex-row gap-0.5 items-center mr-1 truncate inline-block leading-4" @click.prevent.stop="navigate(`/${author?.screen_name}`)">
+            <a :href="profileHref" class="font-semibold flex-row gap-0.5 items-center mr-1 truncate inline-block leading-4" @click.prevent.stop="navigate(profileHref)">
               <span class="hover:underline inline-block overflow-hidden text-ellipsis">{{ author?.name }}</span>
               <AppIcon v-if="author?.is_blue_verified" name="check" :size="16" class="text-[#1d9bf0]" />
               <AppIcon v-else-if="author?.verified_type === 'Business'" name="check" :size="16" class="text-amber-500" />
             </a>
             <span class="text-light flex flex-row items-center">
-              <a class="hover:underline" href="#" @click.prevent.stop="navigate(`/${author?.screen_name}`)">@{{ author?.screen_name }}</a>
+              <a class="hover:underline" href="#" @click.prevent.stop="navigate(profileHref)">@{{ author?.screen_name }}</a>
               <span class="px-1">·</span>
               <a class="hover:underline" href="#" @click.prevent.stop="navigate(permalink)">{{ relativeTime(tweet.created_at, 'MMM DD') }}</a>
               <span
@@ -194,10 +202,10 @@ async function copyText(): Promise<void> {
         <template v-else>
           <p v-if="parsed.contentHTML" class="whitespace-pre-wrap wrap-break-word" v-html="parsed.contentHTML" />
           <div v-if="media.length > 0" class="relative flex-1 overflow-hidden" :class="[media.length > 1 ? 'grid grid-cols-2 gap-1' : '', tweet.is_quote_status && !tweet.quoted_status_result?.result ? 'rounded-b-2xl border-t' : 'mt-4 rounded-2xl border']">
-            <video v-for="entry in media.filter((m) => /(mp4|mov)$/.test(m.media_url_https || ''))" :key="entry.id_str || entry.media_key" controls class="w-full rounded-inherit">
-              <source :src="entry.media_url_https" />
+            <video v-for="entry in videoMedia" :key="entry.id_str || entry.media_key" controls class="w-full rounded-inherit">
+              <source :src="entry.media_url_https || entry.media_url || entry.url" />
             </video>
-            <img v-for="(entry, index) in media.filter((m) => !/(mp4|mov)$/.test(m.media_url_https || ''))" :key="entry.id_str || entry.media_key || index" :src="entry.media_url_https || entry.media_url || entry.url" class="max-w-full w-full object-cover max-h-[340px]" />
+            <img v-for="(entry, index) in imageMedia" :key="entry.id_str || entry.media_key || index" :src="entry.media_url_https || entry.media_url || entry.url" class="max-w-full w-full object-cover max-h-[340px]" />
           </div>
           <div v-if="quotedLegacy && quotedUser" class="mt-3 rounded-xl border p-3 text-[13px] leading-5">
             <div class="flex items-center gap-1.5 mb-1">

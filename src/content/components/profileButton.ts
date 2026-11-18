@@ -1,6 +1,7 @@
 import {createApp} from 'vue'
 import ProfileButton from './ProfileButton.vue'
 import {screenNameFromPath} from '../lib/format'
+import {detectPlatform} from '../lib/platform'
 
 const CLASS = '__ms_profile_btn__'
 const roots: Array<{container: HTMLElement; app: ReturnType<typeof createApp>}> = []
@@ -14,7 +15,8 @@ export function installProfileButtons(): void {
 }
 
 function observeColumn(): void {
-  const column = document.querySelector('[data-testid="primaryColumn"]')
+  const platform = detectPlatform().id
+  const column = document.querySelector(platform === 'instagram' ? 'header' : '[data-testid="primaryColumn"]')
   if (column) {
     columnObserver?.disconnect()
     columnObserver = new MutationObserver(schedule)
@@ -24,7 +26,7 @@ function observeColumn(): void {
   }
   if (!bodyObserver && document.body) {
     bodyObserver = new MutationObserver(() => {
-      if (document.querySelector('[data-testid="primaryColumn"]')) {
+      if (document.querySelector(platform === 'instagram' ? 'header' : '[data-testid="primaryColumn"]')) {
         bodyObserver?.disconnect()
         bodyObserver = undefined
         observeColumn()
@@ -54,7 +56,7 @@ function update(): void {
     roots.slice().forEach((entry) => teardown(entry.container))
     return
   }
-  const column = document.querySelector('[data-testid="primaryColumn"]')
+  const column = document.querySelector(detectPlatform().id === 'instagram' ? 'header' : '[data-testid="primaryColumn"]')
   if (!column) return
 
   const existing = column.querySelector(`.${CLASS}`) as HTMLElement | null
@@ -80,6 +82,12 @@ function update(): void {
 }
 
 function findActionRow(column: Element): {parent: Element; before?: Element; inActionRow: boolean} | undefined {
+  if (detectPlatform().id === 'instagram') {
+    const buttons = Array.from(column.querySelectorAll('button'))
+    const action = buttons.find((b) => /follow|following|message|followed/i.test((b.textContent || '').trim())) || buttons[0]
+    if (action?.parentElement) return {parent: action.parentElement, before: action, inActionRow: true}
+    return {parent: column, inActionRow: false}
+  }
   const header = column.querySelector('[data-testid="ProfileHeader"]') || column
   const row = header.querySelector('[data-testid="profileHeaderActions"]')
     || header.querySelector('[role="group"]')

@@ -53,9 +53,9 @@ async function copyTop(): Promise<void> {
     .sort((a, b) => b.metrics.score - a.metrics.score || (b.tweet.view_count || 0) - (a.tweet.view_count || 0))
     .slice(0, 10)
     .map((entry) => entry.tweet)
-  const text = markdownForPosts(ranked, {user: props.user, baseline: props.baseline, label: 'Top 10 Organic Outliers'})
+  const text = markdownForPosts(ranked, {user: props.user, baseline: props.baseline, label: 'Top 10 Organic Posts'})
   const ok = await copyToClipboard(text)
-  toast.success(ok ? `Copied top ${ranked.length} organic outliers for AI` : 'Couldn\'t copy')
+  toast.success(ok ? `Copied top ${ranked.length} organic posts for AI` : 'Couldn\'t copy')
   if (ok) notifyCopied()
 }
 
@@ -107,7 +107,7 @@ function json(): void {
           <span class="flex shrink-0 items-center justify-center h-7 w-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><AppIcon name="sparkle" :size="15" variant="Bold" /></span>
           <span class="flex flex-col min-w-0">
             <span class="font-medium">Copy Outlier Prompt for AI</span>
-            <span class="text-[11.5px] leading-4 text-muted-foreground">Top 20 organic outliers + a prompt to extract hooks &amp; templates</span>
+            <span class="text-[11.5px] leading-4 text-muted-foreground">Top 20 organic posts + a prompt to extract hooks &amp; templates</span>
           </span>
         </DropdownMenuItem>
         <DropdownMenuItem class="py-2" @select.prevent="copyAll">
@@ -120,14 +120,14 @@ function json(): void {
         <DropdownMenuItem class="py-2" @select.prevent="copyTop">
           <span class="flex shrink-0 items-center justify-center h-7 w-7 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400"><AppIcon name="chart" :size="15" /></span>
           <span class="flex flex-col min-w-0">
-            <span class="font-medium">Copy Top 10 Organic Outliers</span>
+            <span class="font-medium">Copy Top 10 Organic Posts</span>
             <span class="text-[11.5px] leading-4 text-muted-foreground">Ranked highest to lowest vs. median baseline</span>
           </span>
         </DropdownMenuItem>
         <DropdownMenuItem class="py-2" @select.prevent="share">
           <span class="flex shrink-0 items-center justify-center h-7 w-7 rounded-lg bg-zinc-500/10 text-zinc-700 dark:text-white/70"><AppIcon name="upload" :size="15" /></span>
           <span class="flex flex-col min-w-0">
-            <span class="font-medium">Share top outlier on X</span>
+            <span class="font-medium">Share top post</span>
             <span class="text-[11.5px] leading-4 text-muted-foreground">Post the top organic result and tag MagicSync</span>
           </span>
         </DropdownMenuItem>

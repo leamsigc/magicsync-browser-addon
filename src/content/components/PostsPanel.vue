@@ -11,10 +11,11 @@ import PostTypeTabs from './PostTypeTabs.vue'
 import RefreshButton from './RefreshButton.vue'
 import WelcomeScreen from './WelcomeScreen.vue'
 import EmptyState from './EmptyState.vue'
-import {SITE_URL, reviewPrompt, shareOnX} from '../lib/exports'
+import {siteUrl, siteProfileUrl, reviewPrompt, shareOnX} from '../lib/exports'
 import {currentScreenName, isRetweet} from '../lib/format'
 import {getBaseline} from '../lib/analytics'
 import {appProps, periodOptions, updateAppProps} from '../lib/store'
+import {detectPlatform} from '../lib/platform'
 import {
   actualPeriod, busy, fetchError, isLoggedIn, partial, period, refreshKey, retryFetch,
   selectPeriod, tweets, user,
@@ -22,7 +23,7 @@ import {
 
 const postTypes = [
   {value: 'all', label: 'All'},
-  {value: 'tweets', label: 'Tweets'},
+  {value: 'posts', label: 'Posts'},
   {value: 'quotes', label: 'Quotes'},
   {value: 'replies', label: 'Replies'},
 ]
@@ -30,6 +31,8 @@ const postTypes = [
 const selectedType = ref('all')
 const handle = computed(() => user.value?.screen_name || currentScreenName() || '')
 const signedIn = computed(() => isLoggedIn())
+const loginUrl = computed(() => detectPlatform().id === 'instagram' ? 'https://www.instagram.com/accounts/login/' : 'https://x.com/i/flow/login')
+const platformLabel = computed(() => detectPlatform().label)
 const filtered = computed(() => tweets.value.filter((tweet) => !isRetweet(tweet)))
 
 const typeOptions = computed(() => postTypes.map((option) => {
@@ -70,7 +73,7 @@ const tableKey = computed(() => `${user.value?.id || ''}:${actualPeriod.value}:$
 <template>
   <div>
     <div v-if="fetchError && !tweets.length && !busy" class="p-3">
-      <EmptyState :title="fetchError" description="X may be rate limiting requests. Wait a moment, then try again.">
+      <EmptyState :title="fetchError" description="The platform may be rate limiting requests. Wait a moment, then try again.">
         <button type="button" class="btn-secondary h-7 px-2.5 text-xs mt-4" @click="retryFetch"><AppIcon name="refresh" :size="13" /> Retry</button>
       </EmptyState>
     </div>
@@ -81,7 +84,7 @@ const tableKey = computed(() => `${user.value?.id || ''}:${actualPeriod.value}:$
       </div>
       <div class="flex flex-row items-center gap-2 px-3 h-8 text-xs text-muted-foreground">
         <AppIcon name="refresh" :size="13" class="animate-spin text-emerald-500" />
-        Loading posts from X…
+        Loading posts…
       </div>
     </template>
 
@@ -90,14 +93,14 @@ const tableKey = computed(() => `${user.value?.id || ''}:${actualPeriod.value}:$
     <template v-else-if="visibleTweets.length">
       <div v-if="!signedIn && handle" class="flex flex-col gap-2 px-3 py-2.5 border-b bg-muted/30">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-medium text-zinc-700 dark:text-white/80 truncate">Not logged in to X</span>
+          <span class="text-xs font-medium text-zinc-700 dark:text-white/80 truncate">Not logged in to {{ platformLabel }}</span>
           <span class="text-[11px] text-muted-foreground truncate">Log in for full timeline scan</span>
         </div>
         <div class="flex items-center gap-1.5">
-          <a :href="`${SITE_URL}/u/${encodeURIComponent(handle)}`" target="_blank" rel="noreferrer" class="btn-primary h-7 flex-1 px-2.5 rounded-lg text-xs truncate">
-            <AppIcon name="chart" :size="13" /><span class="truncate">View @{{ handle }} on {{ SITE_URL }} ↗</span>
+          <a :href="siteProfileUrl(handle)" target="_blank" rel="noreferrer" class="btn-primary h-7 flex-1 px-2.5 rounded-lg text-xs truncate">
+            <AppIcon name="chart" :size="13" /><span class="truncate">View @{{ handle }} on {{ siteUrl() }} ↗</span>
           </a>
-          <a href="https://x.com/i/flow/login" class="btn-secondary h-7 px-2.5 rounded-lg text-xs shrink-0">Log in</a>
+          <a :href="loginUrl" class="btn-secondary h-7 px-2.5 rounded-lg text-xs shrink-0">Log in</a>
         </div>
       </div>
 
@@ -105,7 +108,7 @@ const tableKey = computed(() => `${user.value?.id || ''}:${actualPeriod.value}:$
         <p class="text-light text-xs leading-5">MagicSync is free. If the outlier list helped, a short review helps other people find it.</p>
         <div class="flex flex-wrap items-center gap-1.5">
           <a href="https://chromewebstore.google.com/detail/magicsyncdotdev/reviews" target="_blank" rel="noreferrer" class="btn-primary h-7 px-2.5 text-xs">Review on the Chrome Web Store</a>
-          <button type="button" class="btn-secondary h-7 px-2.5 text-xs" @click="shareOnX(reviewPrompt())">Post on X</button>
+          <button type="button" class="btn-secondary h-7 px-2.5 text-xs" @click="shareOnX(reviewPrompt())">Share</button>
           <button type="button" class="btn-secondary h-7 px-2.5 text-xs" @click="dismissReview">Not now</button>
         </div>
       </div>
@@ -133,7 +136,7 @@ const tableKey = computed(() => `${user.value?.id || ''}:${actualPeriod.value}:$
             <span
               v-if="partial"
               class="inline-flex items-center gap-1 h-5 px-1.5 rounded-md whitespace-nowrap text-[10.5px] font-medium text-zinc-500 bg-zinc-950/5 ring-1 ring-inset ring-zinc-950/10 dark:text-zinc-400 dark:bg-white/5 dark:ring-white/10"
-              title="X limits how many posts can be loaded at once. Refresh later to load the rest."
+              title="The platform limits how many posts can be loaded at once. Refresh later to load the rest."
             >
               <span class="h-1.5 w-1.5 rounded-full border border-current border-dashed" />Partial
             </span>

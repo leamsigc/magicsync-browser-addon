@@ -2,10 +2,22 @@
 import {computed, ref} from 'vue'
 import AppIcon from './AppIcon.vue'
 import Switch from '../../components/ui/switch/Switch.vue'
-import {SITE_URL} from '../lib/exports'
+import {DEFAULT_BASE_URL, normalizeBaseUrl} from '../../lib/base-url'
+import {siteUrl} from '../lib/exports'
 import {formatCount} from '../lib/format'
 import {appProps, updateAppProps} from '../lib/store'
 import {user as currentUser} from '../lib/useData'
+import {detectPlatform} from '../lib/platform'
+
+const activePlatform = detectPlatform().label
+const defaultBaseUrl = DEFAULT_BASE_URL
+const baseUrl = ref<string>(appProps.baseUrl || DEFAULT_BASE_URL)
+
+function saveBaseUrl(value: string): void {
+  const normalized = normalizeBaseUrl(value)
+  baseUrl.value = normalized
+  updateAppProps({baseUrl: normalized})
+}
 
 const theme = ref<string>(appProps.theme || 'system')
 const themeOptions = [
@@ -69,7 +81,7 @@ const signedIn = computed(() => !!currentUser.value)
         <div class="flex flex-col gap-3 p-4">
           <div class="flex flex-col gap-0.5">
             <label class="text-[13px] font-medium">Theme</label>
-            <p class="text-footer">System follows X's own display setting</p>
+            <p class="text-footer">System follows the site's own display setting</p>
           </div>
           <div class="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
             <button v-for="option in themeOptions" :key="option.value" type="button" class="inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors" :class="theme === option.value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'" @click="setTheme(option.value)">
@@ -83,11 +95,11 @@ const signedIn = computed(() => !!currentUser.value)
     </section>
 
     <section class="flex flex-col gap-2">
-      <h2 class="label-section px-1">Layout on X</h2>
+      <h2 class="label-section px-1">Layout on the site</h2>
       <div class="card flex flex-col divide-y">
         <div v-for="item in [
-          {key: 'isHideSidebar', label: 'Hide X sidebar', description: 'Hide trends and suggestions on the right'},
-          {key: 'hideChatbox', label: 'Hide Messages drawer', description: 'Hide the bottom-right Direct Messages drawer'},
+          {key: 'isHideSidebar', label: 'Hide sidebar', description: 'Hide trends and suggestions on the right'},
+          {key: 'hideChatbox', label: 'Hide messages drawer', description: 'Hide the bottom-right messages drawer'},
           {key: 'isAutoResize', label: 'Auto resize', description: 'Widen the panel on large screens'},
           {key: 'isCloseToMainColumn', label: 'Dock to main column', description: 'Place the panel right next to X’s timeline'},
         ]" :key="item.key" class="flex items-center gap-4 px-4 py-3">
@@ -106,19 +118,57 @@ const signedIn = computed(() => !!currentUser.value)
         <div class="flex items-center gap-4 px-4 py-3">
           <span class="flex flex-col gap-0.5 flex-1 min-w-0">
             <span class="text-[13px] text-zinc-900 dark:text-zinc-100 font-medium">Share public scans</span>
-            <span class="text-footer">Public posts and scores only. Helps the next person open this profile without using their X rate limit. Your login stays in this browser.</span>
+            <span class="text-footer">Public posts and scores only. Helps the next person open this profile without using their own rate limit. Your login stays in this browser.</span>
           </span>
           <Switch :model-value="appProps.shareCommunityCache !== false" @update:model-value="toggle('shareCommunityCache', $event)" />
         </div>
       </div>
     </section>
 
-    <div class="flex items-start justify-between gap-3 px-1 text-[11px] leading-4 text-muted-foreground">
+    <section class="flex flex-col gap-2">
+      <h2 class="label-section px-1">Service</h2>
+      <div class="card flex flex-col divide-y">
+        <div class="flex flex-col gap-2 p-4">
+          <div class="flex flex-col gap-0.5">
+            <label class="text-[13px] font-medium">Base URL</label>
+            <p class="text-footer">Used for profile links and public scan uploads.</p>
+          </div>
+          <input
+            type="url"
+            class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            :value="baseUrl"
+            placeholder="https://magicsync.dev"
+            @change="saveBaseUrl(($event.target as HTMLInputElement).value)"
+          />
+          <p class="text-[11px] text-muted-foreground">Default: {{ defaultBaseUrl }}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h2 class="label-section px-1">Supported platforms</h2>
+      <div class="card flex flex-col divide-y">
+        <div class="flex items-center gap-2 px-4 py-3 text-[13px]">
+          <span class="flex-1 text-muted-foreground">Available now</span>
+          <span class="font-medium text-foreground">X · Instagram</span>
+        </div>
+        <div class="flex items-center gap-2 px-4 py-3 text-[13px]">
+          <span class="flex-1 text-muted-foreground">Coming soon</span>
+          <span class="font-medium text-muted-foreground">Facebook · LinkedIn</span>
+        </div>
+        <div class="flex items-center gap-2 px-4 py-3 text-[12px]">
+          <span class="flex-1 text-muted-foreground">Current site</span>
+          <span class="font-medium text-emerald-600 dark:text-emerald-400">{{ activePlatform }}</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="flex flex-col gap-2 px-1 text-[11px] leading-4 text-muted-foreground">
       <span class="inline-flex items-start gap-1.5">
         <AppIcon name="lock" :size="13" class="mt-px shrink-0" />
-        Your X login stays in this browser. Public scans can join the community cache.
+        Your {{ activePlatform }} login stays in this browser. Public scans can join the community cache.
       </span>
-      <a :href="SITE_URL" target="_blank" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">{{ SITE_URL }} ↗</a>
+      <a :href="siteUrl()" target="_blank" class="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">{{ siteUrl() }} ↗</a>
     </div>
   </div>
 </template>

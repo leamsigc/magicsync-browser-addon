@@ -5,6 +5,7 @@ import {currentScreenName, readCookies} from './format'
 import {getCachedProfile, getTweetsInRange as scanTweets, limitStatus, publishLocalScan, PASSIVE_TWEETS_EVENT, PASSIVE_USER_EVENT, REFRESH_DATA_EVENT, syncForUser, trackDeleted} from './scan'
 import {appProps, getAppProps, updateAppProps, visible} from './store'
 import type {Tweet, User} from './types'
+import {detectPlatform} from './platform'
 
 function daysAgo(days: number): Date {
   const date = new Date()
@@ -15,6 +16,9 @@ function daysAgo(days: number): Date {
 
 export function isLoggedIn(): boolean {
   try {
+    if (detectPlatform().id === 'instagram') {
+      return /(?:^|;\s*)(sessionid|ds_user_id)=/.test(document.cookie)
+    }
     const twid = readCookies().twid
     if (typeof twid === 'string' && twid.startsWith('u=')) return true
     return !!document.cookie.match(/(?:^|;\s*)gt=/)
@@ -83,19 +87,21 @@ async function resolveUser(screenName?: string): Promise<User | null> {
     await putUsers([{...resolved, uid: resolved.id}]).catch(() => {})
     return resolved
   }
-  if (isLoggedIn()) {
-    const remote = await fetchProfileByScreenName(name).then((result) => result.user).catch(() => undefined)
-    if (remote?.id) {
-      const resolved = {...remote, uid: remote.id}
-      userCache.set(lower, resolved)
-      await putUsers([resolved]).catch(() => {})
-      return resolved
+  if (detectPlatform().id === 'x') {
+    if (isLoggedIn()) {
+      const remote = await fetchProfileByScreenName(name).then((result) => result.user).catch(() => undefined)
+      if (remote?.id) {
+        const resolved = {...remote, uid: remote.id}
+        userCache.set(lower, resolved)
+        await putUsers([resolved]).catch(() => {})
+        return resolved
+      }
     }
-  }
-  const guest = await guestProfile(name).catch(() => null)
-  if (guest?.id) {
-    userCache.set(lower, guest)
-    return guest
+    const guest = await guestProfile(name).catch(() => null)
+    if (guest?.id) {
+      userCache.set(lower, guest)
+      return guest
+    }
   }
   return null
 }
@@ -141,24 +147,27 @@ async function load(options: {screenName?: string; nperiod?: number; force?: boo
     partial.value = true
     tweets.value = local
 
-    if (!local.length) {
-      const shared = await getCachedProfile(resolved.screen_name)
-      if (shared?.tweets?.length) {
-        local = shared.tweets.filter((tweet) => tweet.created_at >= start)
-        tweets.value = local
+    const platform = detectPlatform()
+    if (platform.id === 'x') {
+      if (!local.length) {
+        const shared = await getCachedProfile(resolved.screen_name)
+        if (shared?.tweets?.length) {
+          local = shared.tweets.filter((tweet) => tweet.created_at >= start)
+          tweets.value = local
+        }
+      }
+
+      if (!local.length) {
+        const guest = await guestTopTweets(id).catch(() => [])
+        if (!isCurrent()) return
+        if (guest.length) {
+          local = guest.filter((tweet) => tweet.created_at >= start)
+          tweets.value = local
+        }
       }
     }
 
-    if (!local.length) {
-      const guest = await guestTopTweets(id).catch(() => [])
-      if (!isCurrent()) return
-      if (guest.length) {
-        local = guest.filter((tweet) => tweet.created_at >= start)
-        tweets.value = local
-      }
-    }
-
-    if (isLoggedIn() && id) {
+    if (platform.supportsActiveSync && isLoggedIn() && id) {
       const refreshFrom = days === -1 ? daysAgo(180).getTime() : start
       const result = await syncForUser(id, start, refreshFrom, (update) => {
         if (!isCurrent()) return
@@ -168,8 +177,11 @@ async function load(options: {screenName?: string; nperiod?: number; force?: boo
       if (!isCurrent()) return
       local = result.tweets
       partial.value = result.partial
-      publishLocalScan(resolved).catch(() => {})
     }
+
+    // Share public scans for every platform (X uses active sync; Instagram
+    // relies on passive capture, but its cached posts are still worth sharing).
+    publishLocalScan(resolved).catch(() => {})
 
     tweets.value = local
     tweetCache.set(cacheKey, {tweets: local, partial: partial.value})

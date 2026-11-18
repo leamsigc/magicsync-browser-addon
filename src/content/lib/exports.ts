@@ -1,12 +1,26 @@
-import {formatDate, formatCount, getPlainText, postType, postTypeTitle, describePosts} from './format'
+import {formatDate, formatCount, getPlainText, postType, postTypeTitle, describePosts, postUrl} from './format'
 import {engagementWeight, getBaseline, getOutlier, summarizePost} from './analytics'
 import type {Baseline, Tweet, User} from './types'
+import {detectPlatform} from './platform'
+import {getBaseUrl} from './store'
+import {DEFAULT_BASE_URL} from '../../lib/base-url'
 
-export const SITE_URL = 'https://magicsync.dev'
+/** Configurable base URL (defaults to https://magicsync.dev). */
+export function siteUrl(): string {
+  return getBaseUrl()
+}
+export const SITE_URL = DEFAULT_BASE_URL
+
+/** Platform-scoped profile URL, e.g. https://magicsync.dev/instagram/elhistoriadordorado */
+export function siteProfileUrl(handle: string): string {
+  return `${siteUrl()}/${detectPlatform().id}/${encodeURIComponent(handle)}`
+}
 export const REVIEW_URL = 'https://chromewebstore.google.com/detail/magicsyncdotdev'
 export const COPIED_EVENT = 'ms-copied'
 
-export const SHARE_TAGLINE = "\n\nFound with MagicSync\nhttps://magicsync.dev"
+export function shareTagline(): string {
+  return `\n\nFound with MagicSync\n${siteUrl()}`
+}
 
 export function notifyCopied(): void {
   window.dispatchEvent(new CustomEvent(COPIED_EVENT))
@@ -20,7 +34,7 @@ export function reviewPrompt(): string {
   return [
     'MagicSync ranked a profile\'s posts by organic outlier score and I copied the top ones into AI in one click.',
     '',
-    'https://magicsync.dev',
+    siteUrl(),
   ].join('\n')
 }
 
@@ -36,13 +50,15 @@ export function markdownForPosts(tweets: Tweet[], options: {baseline?: Baseline;
   const breakdown = describePosts(posts)
   const viewLabel = !label || label === 'all'
     ? (breakdown ? `all: ${breakdown}` : 'all')
-    : label === 'tweets' || label === 'quotes' || label === 'replies'
+    : label === 'posts' || label === 'quotes' || label === 'replies'
       ? (breakdown || label)
       : (breakdown ? `${label}: ${breakdown}` : label)
   const lines: string[] = []
+  const platformLabel = detectPlatform().label
 
   if (user?.screen_name) {
     lines.push(`# MagicSync Analytics Export: ${user.name || user.screen_name} (@${user.screen_name})`)
+    lines.push(`Platform: ${platformLabel}`)
     lines.push([
       typeof user.followers_count === 'number' ? `Followers: ${user.followers_count.toLocaleString()}` : null,
       `Sample: ${posts.length} posts${viewLabel ? ` (${viewLabel})` : ''}`,
@@ -50,6 +66,7 @@ export function markdownForPosts(tweets: Tweet[], options: {baseline?: Baseline;
     ].filter(Boolean).join(' | '))
   } else {
     lines.push(`# MagicSync Posts Export (${posts.length} posts${viewLabel ? ` · ${viewLabel}` : ''})`)
+    lines.push(`Platform: ${platformLabel}`)
     if (baseline.medianViews > 0) lines.push(`Baseline (median views): ${formatCount(Math.round(baseline.medianViews), {useDecimal: true})}`)
   }
 
@@ -65,7 +82,7 @@ export function markdownForPosts(tweets: Tweet[], options: {baseline?: Baseline;
     const replies = tweet.reply_count || 0
     const bookmarks = tweet.bookmark_count || 0
     const mediaCount = tweet.entities?.media?.length || 0
-    const url = user?.screen_name ? `https://x.com/${user.screen_name}/status/${tweet.id}` : `https://x.com/i/status/${tweet.id}`
+    const url = postUrl(tweet, user?.screen_name)
     const scoreLabel = metrics.score > 0
       ? metrics.isBoosted
         ? `⚡ BOOSTED (${metrics.formatted} organic · ${metrics.rawViewsFormatted} paid views)`
@@ -95,15 +112,23 @@ export function aiPrompt(tweets: Tweet[], options: {baseline?: Baseline; limit?:
     .map((entry) => entry.tweet)
   const author = options.user?.screen_name ? `@${options.user.screen_name}` : 'this creator'
   const breakdown = describePosts(ranked)
+  const platform = detectPlatform()
+  const isInstagram = platform.id === 'instagram'
+  const platformName = platform.label
+  const postTypes = isInstagram ? 'Post or Reel' : 'Post, Quote, or Reply'
+  const postFormats = isInstagram ? 'standalone posts and reels' : 'standalone posts, quote posts, or replies'
+  const baselineLabel = baseline.medianViews > 0
+    ? `relative to their median baseline of ${formatCount(Math.round(baseline.medianViews), {useDecimal: true})} views`
+    : `relative to their median engagement baseline of ${formatCount(Math.round(baseline.medianEngagement), {useDecimal: true})}`
   return [
-    `Below are the highest-performing **organic** outlier posts${breakdown ? ` (${breakdown})` : ''} from ${author} on X, ranked by Organic Outlier Multiplier (relative to their median baseline of ${formatCount(Math.round(baseline.medianViews), {useDecimal: true})} views${boostedCount > 0 ? `; ${boostedCount} paid/boosted posts were automatically excluded so paid reach doesn't skew the analysis` : ''}). Each entry is labeled with its post type (Tweet, Quote, or Reply).`,
+    `Below are the highest-performing **organic** outlier posts${breakdown ? ` (${breakdown})` : ''} from ${author} on ${platformName}, ranked by Organic Outlier Multiplier (${baselineLabel}${boostedCount > 0 ? `; ${boostedCount} paid/boosted posts were automatically excluded so paid reach doesn't skew the analysis` : ''}). Each entry is labeled with its post type (${postTypes}).`,
     '',
     'Use this dataset to:',
-    '1. Identify the exact hook patterns, pacing, specificity, topic angles, and post formats (standalone tweets, quote posts, or replies) that drive their biggest organic outliers and highest bookmark save rates.',
-    '2. Extract reusable post templates and voice rules across formats (opening line structure, how they frame quote commentary vs. standalone posts, sentence length, proof/numbers, contrast).',
-    '3. Help me brainstorm and draft new high-outlier posts, quote takes, and replies using these proven structures without generic AI filler.',
+    `1. Identify the exact hook patterns, pacing, specificity, topic angles, and post formats (${postFormats}) that drive their biggest organic outliers and highest bookmark save rates.`,
+    `2. Extract reusable post templates and voice rules across formats (opening line structure, ${isInstagram ? 'how they frame reels vs. standalone posts' : 'how they frame quote commentary vs. standalone posts'}, sentence length, proof/numbers, contrast).`,
+    `3. Help me brainstorm and draft new high-outlier ${isInstagram ? 'posts and reels' : 'posts, quote takes, and replies'} using these proven structures without generic AI filler.`,
     '',
-    markdownForPosts(ranked, {...options, baseline, label: 'Top Organic Outliers'}),
+    markdownForPosts(ranked, {...options, baseline, label: 'Top Organic Posts'}),
   ].join('\n')
 }
 
@@ -134,7 +159,7 @@ export function exportCsv(tweets: Tweet[], options: {baseline?: Baseline; user?:
   ]
   const rows = tweets.map((tweet, index) => {
     const metrics = getOutlier(tweet, baseline)
-    const url = screenName ? `https://x.com/${screenName}/status/${tweet.id}` : `https://x.com/i/status/${tweet.id}`
+    const url = postUrl(tweet, screenName)
     return [
       index + 1,
       tweet.id,
@@ -157,7 +182,7 @@ export function exportCsv(tweets: Tweet[], options: {baseline?: Baseline; user?:
     ].map(csvCell).join(',')
   })
   const content = [header.join(','), ...rows].join('\n')
-  const name = `${screenName || 'x-posts'}-outliers-${formatDate(Date.now(), 'YYYY-MM-DD')}.csv`
+  const name = `${screenName || `${detectPlatform().id}-posts`}-posts-${formatDate(Date.now(), 'YYYY-MM-DD')}.csv`
   downloadFile(new File([content], name, {type: 'text/csv;charset=utf-8'}), name)
 }
 
@@ -200,12 +225,13 @@ export function exportJson(tweets: Tweet[], options: {baseline?: Baseline; user?
         engagement_rate_pct: Number(metrics.engagementRate.toFixed(2)),
         bookmark_rate_pct: Number(metrics.bookmarkRate.toFixed(2)),
         media_count: tweet.entities?.media?.length || 0,
-        url: screenName ? `https://x.com/${screenName}/status/${tweet.id}` : `https://x.com/i/status/${tweet.id}`,
+        url: postUrl(tweet, screenName),
         text: getPlainText(tweet),
       }
     }),
   }
-  const name = `${screenName || 'x-posts'}-outliers-${formatDate(Date.now(), 'YYYY-MM-DD')}.json`
+  const platformLabel = detectPlatform().id
+  const name = `${screenName || `${platformLabel}-posts`}-posts-${formatDate(Date.now(), 'YYYY-MM-DD')}.json`
   downloadFile(new File([JSON.stringify(payload, null, 2)], name, {type: 'application/json;charset=utf-8'}), name)
 }
 
@@ -217,11 +243,12 @@ export function shareText(tweets: Tweet[], baseline: Baseline, user?: User): str
     .sort((a, b) => b.metrics.score - a.metrics.score)[0]
   const author = user?.screen_name ? `@${user.screen_name}` : 'a profile'
   const score = ranked?.metrics.formatted && ranked.metrics.formatted !== '-' ? ranked.metrics.formatted : ''
-  const title = `Top organic outlier on ${author}${score ? `: ${score}` : ''}`
+  const title = `Top organic post on ${author} (${detectPlatform().label})${score ? `: ${score}` : ''}`
   const excerpt = (ranked?.tweet.full_text || '').replace(/\s+/g, ' ').trim().slice(0, 140)
   const body = excerpt ? `${title}\n"${excerpt}"` : title
-  const full = `${body}${SHARE_TAGLINE}`
-  return full.length > 280 ? `${title}${SHARE_TAGLINE}` : full
+  const tagline = shareTagline()
+  const full = `${body}${tagline}`
+  return full.length > 280 ? `${title}${tagline}` : full
 }
 
 export {engagementWeight}

@@ -1,8 +1,9 @@
 "use strict";
 
 (() => {
-  var p = /\/graphql\/([^/?#]+)\/(UserByScreenName|UserByRestId|UsersByRestIds|UsersByScreenNames|ProfileSpotlightsQuery|UserOriginalsTimeline|UserTweets|UserTweetsAndReplies|UserRepliesTimeline|UserHighlightsTweets|UserMedia|UserPhotoTimeline|UserVideoTimeline|UserArticlesTweets)(?:[/?#]|$)/;
-  function g(t) {
+  var xPattern = /\/graphql\/([^/?#]+)\/(UserByScreenName|UserByRestId|UsersByRestIds|UsersByScreenNames|ProfileSpotlightsQuery|UserOriginalsTimeline|UserTweets|UserTweetsAndReplies|UserRepliesTimeline|UserHighlightsTweets|UserMedia|UserPhotoTimeline|UserVideoTimeline|UserArticlesTweets)(?:[/?#]|$)/;
+  var igGraphql = /instagram\.com\/(api\/graphql|graphql\/query)(?:[/?#]|$)/;
+  function xVars(t) {
     try {
       let i = new URL(t, location.origin).searchParams.get("variables");
       if (!i) return {};
@@ -15,6 +16,76 @@
       return {};
     }
   }
+  function headerValue(n, key) {
+    if (!n) return void 0;
+    try {
+      if (typeof n.get == "function") return n.get(key) || void 0;
+      if (Array.isArray(n)) {
+        let hit = n.find(e => String(e[0]).toLowerCase() == key.toLowerCase());
+        return hit ? hit[1] : void 0;
+      }
+      if (typeof n == "object") {
+        for (let k of Object.keys(n)) if (k.toLowerCase() == key.toLowerCase()) return n[k];
+      }
+    } catch {}
+    return void 0;
+  }
+  function igVars(t) {
+    try {
+      let body = String(t || "");
+      if (/^%7B|^%5B/.test(body)) body = decodeURIComponent(body);
+      let params = new URLSearchParams(body);
+      let raw = params.get("variables");
+      if (!raw && body.indexOf("variables=") != -1) {
+        raw = body.split("variables=")[1].split("&")[0];
+        try { raw = decodeURIComponent(raw); } catch {}
+      }
+      if (!raw) return {};
+      let s = JSON.parse(raw);
+      let data = s.data || {};
+      return {
+        requestUsername: typeof s.username == "string" ? s.username : (typeof data.username == "string" ? data.username : void 0),
+        requestUserId: typeof s.id == "string" ? s.id : (typeof data.id == "string" ? data.id : void 0),
+        requestCursor: typeof s.cursor == "string" ? s.cursor : (typeof data.cursor == "string" ? data.cursor : void 0)
+      };
+    } catch {
+      return {};
+    }
+  }
+  /** Identify a captured request from URL + headers + body. */
+  function identify(t, headers, body) {
+    try {
+      if (t && !/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) {
+        t = new URL(t, location.origin).href;
+      }
+    } catch {}
+    try {
+      let c = xPattern.exec(t);
+      if (c) return {
+        platform: "x", op: c[2], queryId: c[1],
+        ...xVars(t)
+      };
+    } catch {}
+    try {
+      if (igGraphql.test(t)) {
+        let op = headerValue(headers, "x-fb-friendly-name");
+        if (!op && body) {
+          try {
+            let b = decodeURIComponent(String(body));
+            let m = b.match(/fb_api_req_friendly_name=([^&]+)/);
+            if (m) op = m[1];
+          } catch {}
+        }
+        return {
+          platform: "instagram",
+          op: op || "InstagramGraphql",
+          queryId: void 0,
+          ...igVars(body)
+        };
+      }
+    } catch {}
+    return null;
+  }
   if (!window.__msListenerInstalled) {
     window.__msListenerInstalled = !0;
     let t = [], i = !1, s = e => {
@@ -23,26 +94,26 @@
         window.postMessage(e, location.origin);
       } catch {}
     };
-    // NOTE: a `history` getter/setter used to be installed on Object.prototype
-    // here to capture X's SPA router. Nothing in this extension ever sends the
-    // `push`/`replace` messages that consumed it, and in Firefox the shim threw
-    // "Not allowed to define cross-origin object as property" (XrayWrapper)
-    // and could recurse when page code touched `history`. It has been removed.
     try {
-      let e = XMLHttpRequest.prototype.open, n = XMLHttpRequest.prototype.send;
+      let e = XMLHttpRequest.prototype.open, n = XMLHttpRequest.prototype.send, setHeader = XMLHttpRequest.prototype.setRequestHeader;
+      XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
+        try { (this.__msHeaders ||= {})[String(k)] = v; } catch {}
+        return setHeader.apply(this, arguments);
+      };
       XMLHttpRequest.prototype.open = function(r, o, ..._) {
         try {
-          let c = typeof o == "string" ? o : String(o || ""), a = p.exec(c);
-          this.__msQueryId = a ? a[1] : void 0, this.__msOp = a ? a[2] : void 0;
-          let d = a ? g(c) : {};
-          this.__msUserId = d.userId, this.__msCursor = d.requestCursor, this.__msSent = !1;
+          let c = typeof o == "string" ? o : String(o || "");
+          this.__msUrl = c;
+          let info = identify(c, this.__msHeaders, void 0);
+          this.__msInfo = info;
+          this.__msSent = !1;
         } catch {
-          this.__msOp = void 0;
+          this.__msInfo = null;
         }
         return e.apply(this, [ r, o, ..._ ]);
       }, XMLHttpRequest.prototype.send = function(r) {
-        let o = this.__msOp, _ = this.__msQueryId, c = this.__msUserId, a = this.__msCursor;
-        if (o) {
+        let info = identify(String(this.__msUrl || this.responseURL || ""), this.__msHeaders, r) || this.__msInfo;
+        if (info) {
           let d = () => {
             if (!(this.readyState !== 4 || this.__msSent)) {
               this.__msSent = !0;
@@ -51,11 +122,13 @@
                 this.status >= 200 && this.status < 300 && (!this.responseType || this.responseType === "text" ? u = this.responseText || "" : this.responseType === "json" && this.response && (u = JSON.stringify(this.response))), 
                 (u || l || this.status === 429) && s({
                   caller: "__x_gql__",
-                  op: o,
-                  queryId: _,
+                  platform: info.platform,
+                  op: info.op,
+                  queryId: info.queryId,
                   text: u,
-                  userId: c,
-                  requestCursor: a,
+                  userId: info.userId || info.requestUserId,
+                  requestUsername: info.requestUsername,
+                  requestCursor: info.requestCursor,
                   limit: this.status === 429 && !l?.remain ? {
                     remain: "0",
                     reset: String(Math.floor(Date.now() / 1e3) + 300)
@@ -74,29 +147,34 @@
       typeof e == "function" && (window.fetch = function(n, r) {
         let o = e.call(this, n, r);
         try {
-          let _ = typeof n == "string" ? n : n instanceof URL ? n.href : n?.url || "", c = p.exec(_);
-          if (c) {
-            let a = c[1], d = c[2], l = g(_);
+          let url = typeof n == "string" ? n : n instanceof URL ? n.href : n?.url || "";
+          let headers = r?.headers || (n && typeof n == "object" ? n.headers : void 0);
+          let info = identify(url, headers, r?.body);
+          if (info) {
             o.then(u => {
               let f = R(u.headers);
               if (u.ok) return u.clone().text().then(h => {
                 h && s({
                   caller: "__x_gql__",
-                  op: d,
-                  queryId: a,
+                  platform: info.platform,
+                  op: info.op,
+                  queryId: info.queryId,
                   text: h,
                   limit: f,
-                  userId: l.userId,
-                  requestCursor: l.requestCursor
+                  userId: info.userId || info.requestUserId,
+                  requestUsername: info.requestUsername,
+                  requestCursor: info.requestCursor
                 });
               });
               (u.status === 429 || f) && s({
                 caller: "__x_gql__",
-                op: d,
-                queryId: a,
+                platform: info.platform,
+                op: info.op,
+                queryId: info.queryId,
                 text: "",
-                userId: l.userId,
-                requestCursor: l.requestCursor,
+                userId: info.userId || info.requestUserId,
+                requestUsername: info.requestUsername,
+                requestCursor: info.requestCursor,
                 limit: u.status === 429 && !f?.remain ? {
                   remain: "0",
                   reset: String(Math.floor(Date.now() / 1e3) + 300)

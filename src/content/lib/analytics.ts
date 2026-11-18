@@ -1,4 +1,5 @@
-import {formatDate, getPlainText, isQuote, isReply, postTypeTitle, describePosts, formatCount} from './format'
+import {formatDate, getPlainText, isQuote, isReply, postTypeTitle, describePosts, formatCount, postUrl} from './format'
+import {detectPlatform} from './platform'
 import type {Baseline, Outlier, Tweet} from './types'
 
 /** likes + reposts*2 + replies*1.5 + bookmarks*2 */
@@ -238,9 +239,7 @@ export function summarizePost(tweet: Tweet, baseline: Baseline, user?: any, samp
   const reposts = (tweet.retweet_count || 0) + (tweet.quote_count || 0)
   const replies = tweet.reply_count || 0
   const bookmarks = tweet.bookmark_count || 0
-  const url = user?.screen_name
-    ? `https://x.com/${user.screen_name}/status/${tweet.id}`
-    : `https://x.com/i/status/${tweet.id}`
+  const url = postUrl(tweet, user?.screen_name)
   const label = metrics.score > 0 && sampleSize !== undefined && sampleSize > 1
     ? metrics.isBoosted
       ? `⚡ BOOSTED (${metrics.formatted} organic eng · ${metrics.rawViewsFormatted} paid views)`
@@ -248,6 +247,7 @@ export function summarizePost(tweet: Tweet, baseline: Baseline, user?: any, samp
     : null
   return [
     `${author} (${date})`,
+    detectPlatform().label,
     postTypeTitle(tweet),
     label,
     `${formatCount(views, {useDecimal: true})} views`,

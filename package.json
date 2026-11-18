@@ -1,0 +1,26 @@
+{
+  "private": true,
+  "name": "my-vue",
+  "description": "Adds a sidebar panel to the browser with a simple Vue page.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "vue": "^3.4.27"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "typescript": "7.0.2",
+    "extension": "^4.1.41"
+  },
+  "scripts": {
+    "dev": "extension dev",
+    "start": "extension start",
+    "build": "extension build",
+    "preview": "extension preview",
+    "build:chrome": "extension build --browser chrome",
+    "build:firefox": "extension build --browser firefox",
+    "build:edge": "extension build --browser edge"
+  },
+  "packageManager": "npm@11.16.0"
+}

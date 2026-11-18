@@ -16,15 +16,16 @@ A Vue 3 + shadcn-vue reimplementation of the XOutlier browser extension. It rank
 ## Commands
 
 ```bash
-npm run dev
-npm run build
-npm run build:chrome
-npm run build:firefox
-npm run build:edge
-npm run preview
+pnpm install
+pnpm dev
+pnpm build
+pnpm build:chrome
+pnpm build:firefox
+pnpm build:edge
+pnpm preview
 ```
 
-The Firefox build is written to `dist/firefox`.
+The project uses [pnpm](https://pnpm.io/) and commits `pnpm-lock.yaml` for reproducible installs. The Firefox build is written to `dist/firefox`.
 
 ## Install in Firefox
 
@@ -34,8 +35,8 @@ The Firefox build uses Manifest V2 (Firefox does not support Chromium's MV3 `wor
 
 1. Build the Firefox package:
    ```bash
-   npm install
-   npm run build:firefox
+   pnpm install
+   pnpm build:firefox
    ```
 2. Open Firefox and go to `about:debugging#/runtime/this-firefox`.
 3. Under **Temporary Extensions**, click **Load Temporary Add-on…**.
@@ -47,7 +48,7 @@ Temporary add-ons are removed when Firefox is closed, so repeat steps 2–4 afte
 
 ### Rebuilding after code changes
 
-After changing source, run `npm run build:firefox` again, then in `about:debugging` click **Reload** on the MagicSync entry (or remove and re-load the temporary add-on). A full browser restart is not required for a reload.
+After changing source, run `pnpm build:firefox` again, then in `about:debugging` click **Reload** on the MagicSync entry (or remove and re-load the temporary add-on). A full browser restart is not required for a reload.
 
 ### Firefox permissions and behavior
 

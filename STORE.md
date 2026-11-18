@@ -117,7 +117,7 @@ Edge certification notes below take the same steps.
 
 ### Reviewer notes
 
-Build with `npm install` then `npm run build:firefox`, and load
+Build with `pnpm install` then `pnpm build:firefox`, and load
 `dist/firefox/manifest.json` as a temporary add-on at
 `about:debugging#/runtime/this-firefox`. Visit `https://x.com`, open any public
 profile, and click the "Outliers" button in the profile header to open the
@@ -127,11 +127,11 @@ same Firefox profile to scan a full timeline. No separate credentials are
 provided or required — public profiles work without an account. Keep the
 build paragraph below: AMO wants a reproducible build for a bundled package.
 
-Build from source with Node 22.12.0 and npm 10.9.0 (replace both with the
-output of node --version and npm --version on the machine that built the
-upload): run npm install, then npx extension build --browser firefox. The
-upload is dist/firefox, byte for byte. Upload the repository at the built
-commit as the source archive.
+Build from source with Node 22.12.0 and pnpm 10.15.0 (replace both with the
+output of node --version and pnpm --version on the machine that built the
+upload): run pnpm install, then pnpm build:firefox. The upload is
+dist/firefox, byte for byte. Upload the repository at the built commit as the
+source archive.
 
 ### Release notes
 
@@ -198,7 +198,7 @@ a line below says otherwise.
 
 App Privacy, and today the age rating and the availability in all 175
 territories as well, are confirmed by hand in App Store Connect. Run the
-converted app locally with `npx extension build --browser safari --bundle-id
+converted app locally with `pnpm exec extension build --browser safari --bundle-id
 <id> --development-team <TEAM>`: an ad-hoc build without a team stops
 answering after Safari relaunches.
 

@@ -30,5 +30,5 @@
     "build:firefox": "extension build --browser firefox",
     "build:edge": "extension build --browser edge"
   },
-  "packageManager": "npm@11.16.0"
+  "packageManager": "pnpm@10.15.0"
 }

@@ -23,21 +23,11 @@
         window.postMessage(e, location.origin);
       } catch {}
     };
-    try {
-      Object.defineProperty(Object.prototype, "history", {
-        get: function() {
-          return this.___originalHistory || window.__xRouter;
-        },
-        set: function(e) {
-          e && typeof e == "object" && "replace" in e ? (this.___originalHistory = e, window.__xRouter = e) : Object.defineProperty(this, "history", {
-            value: e,
-            writable: !0,
-            configurable: !0,
-            enumerable: !0
-          });
-        }
-      });
-    } catch {}
+    // NOTE: a `history` getter/setter used to be installed on Object.prototype
+    // here to capture X's SPA router. Nothing in this extension ever sends the
+    // `push`/`replace` messages that consumed it, and in Firefox the shim threw
+    // "Not allowed to define cross-origin object as property" (XrayWrapper)
+    // and could recurse when page code touched `history`. It has been removed.
     try {
       let e = XMLHttpRequest.prototype.open, n = XMLHttpRequest.prototype.send;
       XMLHttpRequest.prototype.open = function(r, o, ..._) {
@@ -119,43 +109,12 @@
       });
     } catch {}
     window.addEventListener("message", ({data: e, origin: n}) => {
-      if (n === location.origin && typeof e == "object" && e?.caller === "__x__") {
-        if (e.type === "drain_gql") {
-          for (i = !0; t.length > 0; ) {
-            let r = t.shift();
-            window.postMessage(r, location.origin);
-          }
-          return;
-        }
-        switch (e.type) {
-         case "push":
-          {
-            let r = e;
-            if (!y(r.value)) return;
-            if (window.__xRouter) {
-              window.__xRouter.push(r.value);
-              return;
-            }
-            window.location.href = r.value;
-            break;
-          }
-
-         case "replace":
-          {
-            let r = e;
-            if (!y(r.value)) return;
-            if (window.__xRouter) {
-              window.__xRouter.replace(r.value);
-              return;
-            }
-            window.location.href = r.value;
-          }
+      if (n === location.origin && typeof e == "object" && e?.caller === "__x__" && e.type === "drain_gql") {
+        for (i = !0; t.length > 0; ) {
+          window.postMessage(t.shift(), location.origin);
         }
       }
     }, !1);
-  }
-  function y(t) {
-    return typeof t == "string" && t.startsWith("/") && !t.startsWith("//") && !t.startsWith("/\\");
   }
   function w(t) {
     try {

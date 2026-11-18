@@ -7,6 +7,7 @@ import DropdownMenuItem from '../../components/ui/dropdown-menu/DropdownMenuItem
 import DropdownMenuLabel from '../../components/ui/dropdown-menu/DropdownMenuLabel.vue'
 import DropdownMenuTrigger from '../../components/ui/dropdown-menu/DropdownMenuTrigger.vue'
 import PostTable from './PostTable.vue'
+import PostTypeTabs from './PostTypeTabs.vue'
 import RefreshButton from './RefreshButton.vue'
 import WelcomeScreen from './WelcomeScreen.vue'
 import EmptyState from './EmptyState.vue'
@@ -127,18 +128,7 @@ const tableKey = computed(() => `${user.value?.id || ''}:${actualPeriod.value}:$
       >
         <template #title>
           <div class="flex flex-row items-center gap-1 min-w-0">
-            <div class="inline-flex items-center gap-1.5 p-0.5 rounded-lg bg-muted">
-              <button
-                v-for="option in typeOptions"
-                :key="option.value"
-                type="button"
-                class="inline-flex items-center justify-center gap-1.5 rounded-md h-6 px-2.5 text-xs font-medium transition-colors"
-                :class="selectedType === option.value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'"
-                @click="selectedType = option.value"
-              >
-                {{ option.label }}<span class="text-[10.5px] tabular-nums opacity-50">{{ option.count }}</span>
-              </button>
-            </div>
+            <PostTypeTabs v-model="selectedType" :options="typeOptions" />
             <RefreshButton v-if="signedIn && (user?.uid || user?.id)" :target-user-id="user!.uid || user!.id" :icon-size="15" />
             <span
               v-if="partial"
@@ -152,6 +142,11 @@ const tableKey = computed(() => `${user.value?.id || ''}:${actualPeriod.value}:$
       </PostTable>
     </template>
 
-    <EmptyState v-else :icon="'search'" :title="`No ${selectedType === 'all' ? 'posts' : selectedType} in this range`" description="Pick a longer timeframe from the header, or switch post type." />
+    <div v-else class="flex flex-col">
+      <div class="flex items-center px-3 py-2 border-b">
+        <PostTypeTabs v-model="selectedType" :options="typeOptions" />
+      </div>
+      <EmptyState :icon="'search'" :title="`No ${selectedType === 'all' ? 'posts' : selectedType} in this range`" description="Pick a longer timeframe from the header, or switch post type." />
+    </div>
   </div>
 </template>

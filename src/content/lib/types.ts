@@ -150,6 +150,17 @@ export interface TimelineCoverage {
   complete: boolean
 }
 
+export interface StatsSnapshot {
+  id: string
+  tweet_id: string
+  ts: number
+  views: number
+  likes: number
+  reposts: number
+  replies: number
+  bookmarks: number
+}
+
 export interface RateLimit {
   total?: string
   remain?: string
@@ -171,6 +182,7 @@ export interface AppProps {
   isAutoResize: boolean
   hideChatbox: boolean
   isCloseToMainColumn?: boolean
+  panelWidth?: number
   period: number
   visible: boolean
   sort: string

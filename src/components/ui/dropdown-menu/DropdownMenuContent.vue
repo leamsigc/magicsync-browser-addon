@@ -16,7 +16,7 @@ const props = defineProps({align: { default: 'end' }, sideOffset: { default: 4 }
       v-bind="$attrs"
       :class="
         cn(
-          'z-[90] min-w-[8rem] overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg animate-popover-in',
+          'z-[10000] min-w-[8rem] overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg animate-popover-in',
           $attrs.class
         )
       "

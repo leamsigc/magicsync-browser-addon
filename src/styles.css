@@ -334,3 +334,11 @@
     animation: var(--animate-fade-in);
   }
 }
+
+/* X page layout overrides. These are toggled as classes on <body> by
+   installBodyTweaks()/SettingsPanel. Kept outside @layer so they win over
+   X's own styles. */
+.__hcb [data-testid='DMDrawer'],
+.__hsb [data-testid='sidebarColumn'] {
+  display: none !important;
+}

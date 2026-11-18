@@ -5,6 +5,10 @@ declare global {
       dispose: (callback: () => void) => void
     }
   }
+
+  interface Window {
+    __msListenerInstalled?: boolean
+  }
 }
 
 export {}

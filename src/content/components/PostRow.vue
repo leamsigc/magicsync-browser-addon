@@ -5,13 +5,14 @@ import {formatCount, relativeTime, parseTweetText, postType, quotedScreenName} f
 import {tierClass} from '../lib/analytics'
 import {copyToClipboard, markdownForPost, notifyCopied} from '../lib/exports'
 import {useToast} from './useToast'
-import type {Baseline, Outlier, Tweet, User} from '../lib/types'
+import type {Baseline, Outlier, StatsSnapshot, Tweet, User} from '../lib/types'
 
 const props = defineProps<{
   item: Tweet
   user?: User
   outlier?: Outlier
   baseline?: Baseline
+  history?: StatsSnapshot[]
   sortKey?: string
   dateFormat?: string
   type?: string
@@ -38,6 +39,21 @@ const badge = computed(() => {
 const dateLabel = computed(() => {
   const format = !props.dateFormat || props.dateFormat === 'MM-DD-YY' ? 'MMM D' : props.dateFormat
   return relativeTime(props.item.created_at, format)
+})
+
+const viewDelta = computed(() => {
+  const h = props.history
+  if (!h || h.length < 2) return 0
+  return h[h.length - 1].views - h[0].views
+})
+const historyTitle = computed(() => {
+  const h = props.history
+  if (!h || h.length < 2) return 'Views'
+  const lines = h.slice(-5).map((s, i) => {
+    const d = i > 0 ? s.views - h[h.length - 5 + i - 1]?.views : 0
+    return `${new Date(s.ts).toLocaleString()} — ${s.views.toLocaleString()} views${d ? ` (+${d.toLocaleString()})` : ''}`
+  })
+  return `Views over time (${h.length} checks)\n${lines.join('\n')}`
 })
 
 const scoreTitle = computed(() => {
@@ -111,7 +127,9 @@ async function copyText(event: MouseEvent): Promise<void> {
       </span>
       <span v-else>-</span>
     </td>
-    <td :class="column('view_count', item.view_count || 0)">{{ formatCount(item.view_count || 0) }}</td>
+    <td :class="column('view_count', item.view_count || 0)" :title="historyTitle">
+      {{ formatCount(item.view_count || 0) }}<span v-if="viewDelta > 0" class="ml-0.5 text-[9px] text-emerald-600 dark:text-emerald-400">+{{ formatCount(viewDelta) }}</span>
+    </td>
     <td :class="column('favorite_count', item.favorite_count || 0)">{{ formatCount(item.favorite_count || 0) }}</td>
     <td :class="column('retweet_count', (item.retweet_count || 0) + (item.quote_count || 0))">{{ formatCount((item.retweet_count || 0) + (item.quote_count || 0)) }}</td>
     <td :class="column('reply_count', item.reply_count || 0)">{{ formatCount(item.reply_count || 0) }}</td>

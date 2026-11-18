@@ -64,7 +64,11 @@ export const SEARCH_OP = {...operation('SearchTimeline', 'irezafrnzav4Ulf1vDkEBg
 export const ORIGINALS_OP = {...operation('UserOriginalsTimeline', 'QLGv_wL7wziqsHhU0K100w'), features: FEATURES, fieldToggles: FIELD_TOGGLES}
 export const USER_TWEETS_OP = {...operation('UserTweets', '7_KBXBpG0zBPRN6UCIV0-w'), features: FEATURES, fieldToggles: FIELD_TOGGLES}
 export const REPLIES_OP = {...operation('UserTweetsAndReplies', 'bnsYxFljT6y98rFwiGr3fw'), features: FEATURES, fieldToggles: FIELD_TOGGLES}
-export const TIMELINE_OPS = [ORIGINALS_OP, USER_TWEETS_OP, REPLIES_OP]
+// UserTweetsAndReplies is the primary operation: X's "originals" timeline
+// silently omits some posts (replies, quotes, and other ranked items), so using
+// it first made those posts disappear. The fuller operation also lets passive
+// capture and the active scan converge on the same set.
+export const TIMELINE_OPS = [REPLIES_OP, USER_TWEETS_OP, ORIGINALS_OP]
 
 export const THREAD_OP = {
   ...operation('TweetDetail', '3BlMtudy4N-d78ch7zTLZQ'),
@@ -266,9 +270,10 @@ export interface TimelinePage {
   cursor?: string
 }
 
-function pushTweet(entry: any, index: number, buckets: any[][], users: any[][]): void {
-  const content = entry?.content
-  let result = content?.itemContent?.tweet_results?.result
+function pushTweet(content: any, index: number, buckets: any[][], users: any[][]): void {
+  // `content` is either an entry's `content` (itemContent.tweet_results.result)
+  // or a module item's `itemContent` (tweet_results.result directly).
+  let result = content?.itemContent?.tweet_results?.result ?? content?.tweet_results?.result
   if (result?.__typename === 'TweetWithVisibilityResults' && result.tweet) result = result.tweet
   if (result == null) return
   buckets[index].push(result)

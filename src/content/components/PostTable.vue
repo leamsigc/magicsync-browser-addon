@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, ref, watch} from 'vue'
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import AppIcon from './AppIcon.vue'
 import DropdownMenu from '../../components/ui/dropdown-menu/DropdownMenu.vue'
 import DropdownMenuContent from '../../components/ui/dropdown-menu/DropdownMenuContent.vue'
@@ -12,8 +12,9 @@ import TweetCard from './TweetCard.vue'
 import CopyMenu from './CopyMenu.vue'
 import RefreshButton from './RefreshButton.vue'
 import {getBaseline, getOutlier, sortedPosts} from '../lib/analytics'
+import {getAllStatsHistory} from '../lib/db'
 import {appProps, updateAppProps} from '../lib/store'
-import type {Baseline, Outlier, Tweet, User} from '../lib/types'
+import type {Baseline, Outlier, StatsSnapshot, Tweet, User} from '../lib/types'
 
 const props = withDefaults(defineProps<{
   data: Tweet[]
@@ -26,6 +27,13 @@ const props = withDefaults(defineProps<{
   previousPeriodEnabled?: boolean
   onSettingChange?: (patch: {period: number}) => Promise<void>
 }>(), {})
+
+const historyMap = ref<Record<string, StatsSnapshot[]>>({})
+async function loadHistory(): Promise<void> {
+  historyMap.value = await getAllStatsHistory()
+}
+onMounted(loadHistory)
+watch(() => props.data, loadHistory)
 
 const search = ref('')
 const hideBoosted = ref(false)
@@ -71,12 +79,14 @@ const visible = computed(() => {
 const columns = [
   {key: 'created_at', label: 'Date', className: 'pl-3 pr-1 text-left'},
   {key: 'full_text', label: 'Post', className: 'px-1.5 text-left'},
-  {key: 'outlier_score', label: 'Outlier', className: 'px-1 text-right'},
-  {key: 'view_count', label: 'Views', className: 'px-1 text-right'},
-  {key: 'favorite_count', label: 'Likes', className: 'px-1 text-right'},
-  {key: 'retweet_count', label: 'Reposts', className: 'px-1 text-right'},
-  {key: 'reply_count', label: 'Replies', className: 'px-1 text-right'},
-  {key: 'bookmark_count', label: 'Bookmarks', className: 'pl-1 pr-3 text-right'},
+  // Metric columns use compact icons (with the label as a tooltip) so header
+  // labels don't overflow their narrow columns and cause a horizontal scroll.
+  {key: 'outlier_score', label: 'Outlier score', icon: 'sparkle', className: 'px-1 text-right'},
+  {key: 'view_count', label: 'Views', icon: 'views', className: 'px-1 text-right'},
+  {key: 'favorite_count', label: 'Likes', icon: 'like', className: 'px-1 text-right'},
+  {key: 'retweet_count', label: 'Reposts', icon: 'retweet', className: 'px-1 text-right'},
+  {key: 'reply_count', label: 'Replies', icon: 'reply', className: 'px-1 text-right'},
+  {key: 'bookmark_count', label: 'Bookmarks', icon: 'bookmark', className: 'pl-1 pr-3 text-right'},
 ]
 
 function changeSort(event: MouseEvent): void {
@@ -222,13 +232,16 @@ async function changePeriod(next: number): Promise<void> {
             v-for="column in columns"
             :key="column.key"
             :data-name="column.key"
+            :title="column.icon ? column.label : undefined"
+            :aria-label="column.label"
             :aria-sort="sortKey === column.key ? (desc ? 'descending' : 'ascending') : 'none'"
             class="h-8 cursor-pointer font-medium text-[11px] uppercase tracking-[0.05em] transition-[color,box-shadow] duration-150 ease-out"
             :class="[column.className, sortKey === column.key ? 'text-foreground shadow-[inset_0_-1.5px_0_currentColor]' : 'text-[#536471] dark:text-[#71767b] hover:text-zinc-900 dark:hover:text-[#e7e9ea] shadow-[inset_0_-1px_0_var(--border)]']"
             @click="changeSort"
           >
-            <span class="inline-flex items-center gap-0.5 align-middle">
-              {{ column.label }}
+            <span class="inline-flex items-center gap-0.5 align-middle" :class="column.icon ? 'flex-row-reverse' : ''">
+              <AppIcon v-if="column.icon" :name="column.icon" :size="13" class="shrink-0" />
+              <span v-else>{{ column.label }}</span>
               <svg viewBox="0 0 8 8" width="8" height="8" fill="none" aria-hidden="true" class="shrink-0 transition-transform" :class="[sortKey === column.key ? 'opacity-100' : 'opacity-0', !desc && 'rotate-180']">
                 <path d="M1.5 3 4 5.5 6.5 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
@@ -244,6 +257,7 @@ async function changePeriod(next: number): Promise<void> {
           :user="user"
           :outlier="outliers[tweet.id]"
           :baseline="baseline"
+          :history="historyMap[tweet.id]"
           :type="type"
           :sort-key="sortKey"
           :date-format="dateFormat"

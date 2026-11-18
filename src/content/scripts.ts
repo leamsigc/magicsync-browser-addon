@@ -41,13 +41,10 @@ export default function initial() {
   const app = createApp(ContentApp)
   app.mount(host)
 
-  // Firefox does not support MV3's `world: MAIN`, so the manifest-declared
-  // listener is sandboxed there. Injecting it as a page script (the original
-  // extension's approach) installs it in the real page world on every browser.
-  // The listener's own install guard makes the duplicate Chromium injection a no-op.
-  const listenerScript = document.createElement('script')
-  listenerScript.src = chrome.runtime.getURL('listener.js')
-  ;(document.head || document.documentElement).appendChild(listenerScript)
+  // The listener is declared in the manifest with `world: MAIN`, which runs in
+  // the page's JS world on both Chromium and Firefox (128+). An inline
+  // page-injection fallback was removed: X's CSP blocked it and the extension's
+  // own CSP rejected the inline script, producing a console error on every load.
 
   const stopGql = installGqlListener()
   const stopBody = installBodyTweaks()
@@ -71,7 +68,6 @@ export default function initial() {
     chrome.runtime.onMessage.removeListener(onMessage)
     stopGql()
     stopBody()
-    listenerScript.remove()
     destroyProfileButtons()
     app.unmount()
     host.remove()

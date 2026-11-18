@@ -20,7 +20,7 @@ const props = defineProps({position: { default: 'popper' }})
       v-bind="$attrs"
       :class="
         cn(
-          'relative z-[90] max-h-96 min-w-[8rem] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg animate-popover-in',
+          'relative z-[10000] max-h-96 min-w-[8rem] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg animate-popover-in',
           $attrs.class
         )
       "

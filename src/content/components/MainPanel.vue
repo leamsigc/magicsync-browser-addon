@@ -9,10 +9,84 @@ import PostsPanel from './PostsPanel.vue'
 import SettingsPanel from './SettingsPanel.vue'
 import WelcomeScreen from './WelcomeScreen.vue'
 import {currentScreenName} from '../lib/format'
-import {appProps, currentView, updateAppProps, visible} from '../lib/store'
+import {appProps, appSize, currentView, updateAppProps, visible} from '../lib/store'
 import {actualPeriod, busy, periodOptions, selectPeriod, user} from '../lib/useData'
 
 const emit = defineEmits<{collapse: []}>()
+
+// Layout settings mirror the original extension: "Auto resize" widens the
+// panel's positioning wrapper on larger screens, and "Dock to main column"
+// offsets it from the right edge so it sits beside X's timeline.
+const AUTO_RESIZE_PAD: Record<string, string | undefined> = {
+  sm: undefined,
+  md: '157px',
+  lg: '250px',
+  xl: 'calc(50vw - 460px)',
+}
+const DOCK_LEFT: Record<string, string | undefined> = {
+  sm: undefined,
+  md: 'calc(142px + 50vw)',
+  lg: 'calc(235px + 50vw)',
+  xl: 'calc(234px + 50vw)',
+}
+const autoResize = computed(() => !!appProps.isAutoResize && appSize.value !== 'sm')
+const docked = computed(() => !!appProps.isCloseToMainColumn)
+
+// Draggable resize handle (only when auto-resize is enabled).
+const MIN_PANEL_WIDTH = 360
+const panelWidth = ref<number>(Math.max(MIN_PANEL_WIDTH, appProps.panelWidth || 460))
+const panelInnerStyle = computed(() => autoResize.value ? {width: `${panelWidth.value}px`} : {})
+
+const panelWrapperStyle = computed(() => {
+  if (docked.value) return {left: DOCK_LEFT[appSize.value]}
+  if (autoResize.value) {
+    // Keep the panel anchored to the right edge as its width changes.
+    const delta = panelWidth.value - 460
+    const pad = AUTO_RESIZE_PAD[appSize.value]
+    if (!pad) return {}
+    if (appSize.value === 'xl') return {paddingLeft: `calc(50vw - ${panelWidth.value}px)`}
+    const base = parseInt(String(pad), 10)
+    return {paddingLeft: `${base - delta}px`}
+  }
+  return {}
+})
+const showPanelBorder = computed(() => !(autoResize.value && appSize.value === 'xl'))
+
+let resizing = false
+let resizeStartX = 0
+let resizeStartWidth = 0
+
+function onResizeDown(event: PointerEvent): void {
+  if (!autoResize.value) return
+  event.preventDefault()
+  resizing = true
+  resizeStartX = event.clientX
+  resizeStartWidth = panelWidth.value
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  window.addEventListener('pointermove', onResizeMove)
+  window.addEventListener('pointerup', onResizeUp)
+}
+
+function onResizeMove(event: PointerEvent): void {
+  if (!resizing) return
+  // The panel is docked to the right, so dragging left makes it wider.
+  const delta = resizeStartX - event.clientX
+  const max = Math.max(MIN_PANEL_WIDTH, window.innerWidth - 160)
+  panelWidth.value = Math.max(MIN_PANEL_WIDTH, Math.min(max, resizeStartWidth + delta))
+}
+
+function onResizeUp(): void {
+  if (!resizing) return
+  resizing = false
+  updateAppProps({panelWidth: panelWidth.value})
+  window.removeEventListener('pointermove', onResizeMove)
+  window.removeEventListener('pointerup', onResizeUp)
+}
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pointermove', onResizeMove)
+  window.removeEventListener('pointerup', onResizeUp)
+})
 
 const profile = computed(() => user.value)
 const handle = computed(() => profile.value?.screen_name || currentScreenName() || '')
@@ -38,7 +112,24 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="fixed right-0 top-0 z-[9998] flex flex-col w-[460px] max-w-full pointer-events-auto h-screen text-[13px] text-zinc-900 dark:text-zinc-50 theme-bg border-l shadow-[-12px_0_32px_-16px_rgba(0,0,0,0.18)]">
+  <div
+    class="xi fixed right-0 top-0 z-[9998] pointer-events-none"
+    :class="autoResize ? 'w-[50vw]' : ''"
+    :style="panelWrapperStyle"
+  >
+  <div
+    class="relative flex flex-col w-[460px] max-w-full pointer-events-auto h-screen text-[13px] text-zinc-900 dark:text-zinc-50 theme-bg"
+    :class="showPanelBorder ? 'border-l shadow-[-12px_0_32px_-16px_rgba(0,0,0,0.18)]' : ''"
+    :style="panelInnerStyle"
+  >
+    <div
+      v-if="autoResize"
+      class="absolute left-0 top-0 z-30 flex h-full w-2 cursor-col-resize items-center justify-center group/resize"
+      title="Drag to resize panel"
+      @pointerdown="onResizeDown"
+    >
+      <span class="h-10 w-0.5 rounded-full bg-zinc-300/70 dark:bg-zinc-600 group-hover/resize:bg-emerald-500 transition-colors" />
+    </div>
     <header class="flex flex-row shrink-0 items-center h-11 pl-3 pr-3 gap-1.5 border-b z-50">
       <button type="button" class="flex items-center gap-2 min-w-0 h-7 pr-1.5 -ml-1 pl-1 rounded-lg transition-colors hover:bg-accent/50" :title="isSettings ? 'Back to posts' : handle ? `@${handle}` : 'MagicSync'" @click="setView('tweets')">
         <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-white"><AppIcon name="sparkle" :size="16" variant="Bold" /></span>
@@ -89,5 +180,6 @@ onMounted(() => {
         <PostsPanel />
       </template>
     </div>
+  </div>
   </div>
 </template>

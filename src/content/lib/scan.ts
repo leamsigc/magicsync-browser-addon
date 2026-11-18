@@ -622,19 +622,13 @@ async function performSync(userId: string, start: number, refreshFrom: number | 
       }
     },
   })
-  if (reread) {
-    const removed = await deleteUnseenTweetsInRange(userId, reread.from, reread.to, reread.ids, !sawReplies)
-    if (removed.length) {
-      const existing = await getTimelineCoverage(userId)
-      if (existing) {
-        trackRange(userId, {
-          fromMs: reread.from,
-          toMs: reread.to,
-          includesReplies: !sawReplies,
-        })
-      }
-    }
-  }
+  // NOTE: The old code deleted every stored tweet in the refreshed "top" range
+  // that wasn't returned by the top fetch (deleteUnseenTweetsInRange). The top
+  // fetch uses a single timeline operation (usually UserOriginalsTimeline),
+  // which omits replies and can rank/filter posts differently — so perfectly
+  // valid posts (including high-view ones) were silently deleted. Keeping the
+  // snapshots is strictly safer: a stale post is far less harmful than a
+  // missing one, and stats are re-fetched/updated on every subsequent visit.
   return {tweets: await getTweetsInRange(userId, start), partial}
 }
 

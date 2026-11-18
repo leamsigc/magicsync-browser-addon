@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from 'vue'
+import {computed, onMounted, ref, watch} from 'vue'
 import AppIcon from './AppIcon.vue'
 import DropdownMenu from '../../components/ui/dropdown-menu/DropdownMenu.vue'
 import DropdownMenuContent from '../../components/ui/dropdown-menu/DropdownMenuContent.vue'
@@ -8,9 +8,10 @@ import DropdownMenuTrigger from '../../components/ui/dropdown-menu/DropdownMenuT
 import {formatCount, relativeTime, parseTweetText, unescapeHtml, isRetweet} from '../lib/format'
 import {getPlainText} from '../lib/format'
 import {getOutlier, tierClass} from '../lib/analytics'
+import {getStatsHistory} from '../lib/db'
 import {copyToClipboard, markdownForPost, notifyCopied} from '../lib/exports'
 import {useToast} from './useToast'
-import type {Baseline, Outlier, Tweet, User} from '../lib/types'
+import type {Baseline, Outlier, StatsSnapshot, Tweet, User} from '../lib/types'
 
 const props = withDefaults(defineProps<{
   item: Tweet
@@ -40,6 +41,26 @@ const quoted = computed(() => {
 const quotedUser = computed(() => quoted.value?.core?.user_results?.result)
 const quotedLegacy = computed(() => quoted.value?.legacy)
 const metrics = computed(() => props.outlier || (props.baseline ? getOutlier(tweet.value, props.baseline) : undefined))
+
+// Historical stats snapshots (recorded on each check).
+const history = ref<StatsSnapshot[]>([])
+async function loadHistory(): Promise<void> {
+  history.value = tweet.value.id ? await getStatsHistory(tweet.value.id) : []
+}
+onMounted(loadHistory)
+watch(() => tweet.value.id, loadHistory)
+
+const historyRows = computed(() => {
+  const all = history.value
+  return all.map((snapshot, index) => ({
+    ts: snapshot.ts,
+    views: snapshot.views,
+    likes: snapshot.likes,
+    bookmarks: snapshot.bookmarks,
+    label: new Date(snapshot.ts).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}),
+    deltaViews: index > 0 ? snapshot.views - all[index - 1].views : 0,
+  })).slice(-5)
+})
 
 function showScore(): boolean {
   return !!metrics.value && metrics.value.score > 0
@@ -193,6 +214,22 @@ async function copyText(): Promise<void> {
           <span class="flex flex-row gap-1 items-center"><AppIcon name="like" :size="18" /><span>{{ formatCount(tweet.favorite_count || 0) }}</span></span>
           <span class="flex flex-row gap-1 items-center"><AppIcon name="bookmark" :size="18" /><span>{{ formatCount(tweet.bookmark_count || 0) }}</span></span>
           <span class="flex flex-row gap-1 items-center"><AppIcon name="views" :size="18" /><span>{{ formatCount(tweet.view_count || 0) }}</span></span>
+        </div>
+
+        <div v-if="historyRows.length > 1" class="mt-3 rounded-lg border bg-muted/30 p-2.5 text-[11px]">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-medium">Stats over time</span>
+            <span class="text-light tabular-nums">{{ history.length }} checks</span>
+          </div>
+          <div class="flex flex-col gap-1">
+            <div v-for="row in historyRows" :key="row.ts" class="flex items-center justify-between gap-2 tabular-nums">
+              <span class="text-light">{{ row.label }}</span>
+              <span>
+                {{ formatCount(row.views) }} views
+                <span v-if="row.deltaViews" class="ml-1 text-emerald-600 dark:text-emerald-400">+{{ formatCount(row.deltaViews) }}</span>
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

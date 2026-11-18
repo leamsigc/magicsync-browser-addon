@@ -1,8 +1,10 @@
-import type {TimelineCoverage, Tweet, User} from './types'
+import type {StatsSnapshot, TimelineCoverage, Tweet, User} from './types'
 
 const DB_NAME = 'MagicSyncDatabase'
-const DB_VERSION = 1130
+const DB_VERSION = 1131
 const INDEX = '[user_id_str+created_at]'
+const STATS_INDEX = '[tweet_id+ts]'
+const STATS_THROTTLE_MS = 30 * 60 * 1000
 
 let databasePromise: Promise<IDBDatabase | undefined> | undefined
 
@@ -23,6 +25,10 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains('timelineCoverage')) {
         db.createObjectStore('timelineCoverage', {keyPath: 'user_id'})
+      }
+      if (!db.objectStoreNames.contains('statsHistory')) {
+        const history = db.createObjectStore('statsHistory', {keyPath: 'id'})
+        history.createIndex(STATS_INDEX, ['tweet_id', 'ts'])
       }
     }
     request.onsuccess = () => {
@@ -195,6 +201,77 @@ export async function putUsers(users: User[]): Promise<void> {
 
 export async function bulkPutTweets(tweets: Tweet[]): Promise<void> {
   await bulkPut('tweets', tweets)
+  await recordStatsSnapshots(tweets)
+}
+
+function statsOf(tweet: Tweet): Pick<StatsSnapshot, 'views' | 'likes' | 'reposts' | 'replies' | 'bookmarks'> {
+  return {
+    views: tweet.view_count || 0,
+    likes: tweet.favorite_count || 0,
+    reposts: (tweet.retweet_count || 0) + (tweet.quote_count || 0),
+    replies: tweet.reply_count || 0,
+    bookmarks: tweet.bookmark_count || 0,
+  }
+}
+
+/** Records a timestamped stats snapshot per tweet, throttled to avoid write churn. */
+export async function recordStatsSnapshots(tweets: Tweet[]): Promise<void> {
+  if (!tweets.length) return
+  const now = Date.now()
+  try {
+    await run('statsHistory', 'readwrite', async (transaction) => {
+      const store = transaction.objectStore('statsHistory')
+      const index = store.index(STATS_INDEX)
+      for (const tweet of tweets) {
+        if (!tweet.id) continue
+        const stats = statsOf(tweet)
+        // Record a new snapshot when stats changed; throttle to at most one
+        // per STATS_THROTTLE_MS when nothing changed.
+        const recent = await requestResult<StatsSnapshot[]>(
+          index.getAll(IDBKeyRange.bound([tweet.id, now - STATS_THROTTLE_MS], [tweet.id, now])),
+        )
+        if (recent.length && sameStats(recent[recent.length - 1], stats)) continue
+        const snapshot: StatsSnapshot = {id: `${tweet.id}_${now}`, tweet_id: tweet.id, ts: now, ...stats}
+        store.put(snapshot)
+      }
+    })
+  } catch { /* history is best-effort; never break tweet storage */ }
+}
+
+function sameStats(a: StatsSnapshot, b: Pick<StatsSnapshot, 'views' | 'likes' | 'reposts' | 'replies' | 'bookmarks'>): boolean {
+  return a.views === b.views && a.likes === b.likes && a.reposts === b.reposts && a.replies === b.replies && a.bookmarks === b.bookmarks
+}
+
+/** Returns all recorded snapshots for a tweet, oldest first. */
+export async function getStatsHistory(tweetId: string): Promise<StatsSnapshot[]> {
+  const snapshots: StatsSnapshot[] = []
+  try {
+    await run('statsHistory', 'readonly', async (transaction) => {
+      await cursor(
+        transaction.objectStore('statsHistory').index(STATS_INDEX),
+        IDBKeyRange.bound([tweetId, 0], [tweetId, Infinity]),
+        'next',
+        (entry) => { snapshots.push(entry.value) },
+      )
+    })
+  } catch { /* ignore */ }
+  return snapshots
+}
+
+/** Returns every recorded snapshot grouped by tweet, in a single read. */
+export async function getAllStatsHistory(): Promise<Record<string, StatsSnapshot[]>> {
+  const result: Record<string, StatsSnapshot[]> = {}
+  try {
+    await run('statsHistory', 'readonly', (transaction) => {
+      const request = transaction.objectStore('statsHistory').getAll()
+      request.onsuccess = () => {
+        const rows = (request.result || []) as StatsSnapshot[]
+        rows.sort((a, b) => a.ts - b.ts)
+        for (const row of rows) (result[row.tweet_id] ||= []).push(row)
+      }
+    })
+  } catch { /* ignore */ }
+  return result
 }
 
 export async function findUser(predicate: (user: User) => boolean): Promise<User | undefined> {

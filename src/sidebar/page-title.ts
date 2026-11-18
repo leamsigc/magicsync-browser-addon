@@ -1,6 +1,6 @@
 // The panel's question to the page. The content script answers it with the
 // page title and url, so the panel never reads the page on its own.
-export const PAGE_TITLE_REQUEST = 'getPageTitle'
+export const PAGE_TITLE_REQUEST = 'ms:get-page-title'
 
 export interface PageTitleAnswer {
   title: string

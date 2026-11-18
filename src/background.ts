@@ -1,97 +1,208 @@
-console.log(
-  '[From the background context] Hello from the background worker/script!'
-)
+"use strict";
 
-// Named one by one so the bundler can fold each build down to a single
-// branch. waterfox and librewolf are gecko, and used to fall to chromium.
-const isFirefoxLike =
-  import.meta.env.EXTENSION_PUBLIC_BROWSER === 'firefox' ||
-  import.meta.env.EXTENSION_PUBLIC_BROWSER === 'waterfox' ||
-  import.meta.env.EXTENSION_PUBLIC_BROWSER === 'librewolf' ||
-  import.meta.env.EXTENSION_PUBLIC_BROWSER === 'gecko-based'
+(() => {
+  const API = "https://magicsync.dev";
 
-const isSafariLike =
-  import.meta.env.EXTENSION_PUBLIC_BROWSER === 'safari' ||
-  import.meta.env.EXTENSION_PUBLIC_BROWSER === 'webkit-based'
+  // Module-level stores: one caches profile lookups, the other stages scans
+  // until its debounce timer flushes them to the ingest endpoint.
+  const profileCache = new Map<string, CacheEntry>();
+  const scanStore = new Map<string, ScanEntry>();
 
-// Safari has no side panel surface, so the sidebar page opens in a tab.
-let sidebarTabId: number | undefined
-
-function openSidebarTab() {
-  const url = chrome.runtime.getURL('sidebar/index.html')
-
-  const openNewTab = () => {
-    chrome.tabs.create({url}, (tab) => {
-      sidebarTabId = tab?.id
-    })
+  interface Tweet {
+    id?: string | number;
+    views?: number;
+    [key: string]: unknown;
   }
 
-  // A repeat click focuses the tab already opened instead of a new copy.
-  const knownTabId = sidebarTabId
-
-  if (knownTabId === undefined) {
-    openNewTab()
-
-    return
+  interface Profile {
+    screen_name?: string;
+    [key: string]: unknown;
   }
 
-  chrome.tabs.update(knownTabId, {active: true}, (tab) => {
-    if (chrome.runtime.lastError || !tab) {
-      openNewTab()
+  interface ProfileResult {
+    profile: Profile | null;
+    tweets: Tweet[];
+  }
 
-      return
+  interface CacheEntry {
+    ts: number;
+    data: ProfileResult;
+  }
+
+  interface SyncedRange {
+    from_ms: number;
+    to_ms: number;
+    includes_replies?: boolean;
+  }
+
+  interface ScanEntry {
+    profile: Profile;
+    tweets: Tweet[];
+    deletedIds: Set<string | number>;
+    syncedRange?: SyncedRange;
+    timer?: ReturnType<typeof setTimeout>;
+  }
+
+  interface PublishPayload {
+    profile?: Profile;
+    tweets?: Tweet[];
+    deleted_ids?: unknown;
+    synced_range?: SyncedRange;
+  }
+
+  interface ExtensionMessage {
+    type?: string;
+    screenName?: string;
+    payload?: PublishPayload;
+  }
+
+  chrome.runtime.onMessage.addListener(
+    (message: ExtensionMessage, _sender, sendResponse) => {
+      if (!message || typeof message != "object") return false;
+
+      if (message.type === "ms:get-profile" && typeof message.screenName == "string") {
+        getProfile(message.screenName)
+          .then((result) => sendResponse(result))
+          .catch(() => sendResponse({profile: null, tweets: []}));
+        return true;
+      }
+
+      if (message.type === "ms:publish-scan" && message.payload) {
+        publishScan(message.payload);
+        sendResponse({ok: true});
+      }
+
+      return false;
     }
+  );
 
-    // Selecting a tab in another window leaves that window behind the one the
-    // user is looking at, so raise it too.
-    chrome.windows?.update(tab.windowId, {focused: true})
-  })
-}
+  async function getProfile(screenName: string): Promise<ProfileResult> {
+    let name = screenName.replace(/^@/, "").trim();
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(name)) return {profile: null, tweets: []};
 
-if (isFirefoxLike) {
-  // Firefox refuses sidebarAction.open() outside a user input handler, and a
-  // message listener is not one, so the toolbar click is the only route.
-  browser.browserAction.onClicked.addListener(() => {
-    browser.sidebarAction.open()
-  })
-}
-
-if (isSafariLike) {
-  // Safari never had setPanelBehavior, so the toolbar click needs a listener.
-  chrome.action?.onClicked.addListener(() => {
-    openSidebarTab()
-  })
-
-  chrome.runtime.onMessage.addListener((message) => {
-    if (!message || message.type !== 'openSidebar') return
-
-    openSidebarTab()
-  })
-}
-
-if (!isFirefoxLike && !isSafariLike) {
-  // setPanelBehavior only affects FUTURE action clicks, registering it
-  // inside onClicked would swallow the first toolbar click.
-  chrome.sidePanel?.setPanelBehavior({openPanelOnActionClick: true})
-
-  // The side panel API only exists in Chromium. Firefox opens the sidebar in
-  // the listener above, so this listener is compiled out of gecko builds.
-  chrome.runtime.onMessage.addListener((message, sender) => {
-    if (!message || message.type !== 'openSidebar') return
-
-    // Every line here runs synchronously on purpose. sidePanel.open() is only
-    // allowed inside the user gesture that the content-script click carries, and
-    // a tabs.query callback outlives it: the panel then silently refuses to open.
-    // sender.tab is the tab the click came from, so no lookup is needed at all.
-    chrome.sidePanel?.setPanelBehavior({openPanelOnActionClick: true})
-
-    const tabId = sender.tab?.id
-    if (!chrome.sidePanel?.open || tabId === undefined) return
+    let key = name.toLowerCase();
+    let cached = profileCache.get(key);
+    if (cached && Date.now() - cached.ts < 3e5) return cached.data;
 
     try {
-      chrome.sidePanel?.open({tabId})
-    } catch (error) {
-      console.error(error)
+      let response = await fetch(`${API}/api/v1/profile/${encodeURIComponent(name)}`, {
+        credentials: "omit",
+        headers: {
+          "x-ms-client": "extension"
+        },
+        signal: AbortSignal.timeout(5e3)
+      });
+      if (!response.ok) return {profile: null, tweets: []};
+
+      let body = (await response.json()) as {profile?: Profile; tweets?: Tweet[]};
+      let result: ProfileResult = {
+        profile: body.profile || null,
+        tweets: Array.isArray(body.tweets) ? body.tweets : []
+      };
+      profileCache.set(key, {ts: Date.now(), data: result});
+      return result;
+    } catch {
+      return {profile: null, tweets: []};
     }
-  })
-}
+  }
+
+  function publishScan(payload: PublishPayload): void {
+    let name = payload?.profile?.screen_name?.replace(/^@/, "").trim() || "";
+    if (!/^[A-Za-z0-9_]{1,15}$/.test(name) || !Array.isArray(payload.tweets)) return;
+
+    let key = name.toLowerCase();
+    let entry = scanStore.get(key);
+    if (entry) {
+      entry.profile = payload.profile!;
+    } else {
+      entry = {
+        profile: payload.profile!,
+        tweets: [],
+        deletedIds: new Set()
+      };
+      scanStore.set(key, entry);
+    }
+
+    let tweets = payload.tweets
+      .filter((n) => !!n?.id)
+      .sort((n, m) => (m.views || 0) - (n.views || 0))
+      .slice(0, 1e3);
+    entry.tweets = tweets;
+
+    let currentIds = new Set(tweets.map((n) => n.id));
+    for (let id of Array.from(entry.deletedIds)) {
+      if (currentIds.has(id)) entry.deletedIds.delete(id);
+    }
+
+    if (Array.isArray(payload.deleted_ids)) {
+      for (let id of payload.deleted_ids as unknown[]) {
+        if (
+          typeof id == "string" &&
+          /^\d{10,25}$/.test(id) &&
+          !currentIds.has(id) &&
+          entry.deletedIds.size < 1e3
+        ) {
+          entry.deletedIds.add(id);
+        }
+      }
+    }
+
+    if (
+      payload.synced_range &&
+      typeof payload.synced_range.from_ms == "number" &&
+      typeof payload.synced_range.to_ms == "number" &&
+      payload.synced_range.to_ms > payload.synced_range.from_ms
+    ) {
+      let range = payload.synced_range;
+      if (entry.syncedRange) {
+        entry.syncedRange = {
+          from_ms: Math.min(entry.syncedRange.from_ms, range.from_ms),
+          to_ms: Math.max(entry.syncedRange.to_ms, range.to_ms),
+          includes_replies: !!entry.syncedRange.includes_replies && !!range.includes_replies
+        };
+      } else {
+        entry.syncedRange = {...range};
+      }
+    }
+
+    profileCache.set(key, {
+      ts: Date.now(),
+      data: {
+        profile: entry.profile,
+        tweets
+      }
+    });
+
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => {
+      flush(key);
+    }, 2500);
+  }
+
+  async function flush(key: string): Promise<void> {
+    let entry = scanStore.get(key);
+    if (!entry) return;
+
+    scanStore.delete(key);
+
+    let tweets = entry.tweets;
+    let deletedIds = Array.from(entry.deletedIds);
+    if (!(!tweets.length && !deletedIds.length)) {
+      try {
+        await fetch(`${API}/api/v1/ingest`, {
+          method: "POST",
+          credentials: "omit",
+          headers: {
+            "content-type": "application/json"
+          },
+          body: JSON.stringify({
+            profile: entry.profile,
+            tweets,
+            ...(deletedIds.length ? {deleted_ids: deletedIds} : {}),
+            ...(entry.syncedRange ? {synced_range: entry.syncedRange} : {})
+          })
+        });
+      } catch {}
+    }
+  }
+})();

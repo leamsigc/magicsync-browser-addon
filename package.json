@@ -1,17 +1,25 @@
 {
   "private": true,
-  "name": "my-vue",
-  "description": "Adds a sidebar panel to the browser with a simple Vue page.",
+  "name": "magicsyncdotdev",
+  "description": "Find any X profile's top organic outlier posts, filter boosted posts, and copy them to AI, CSV, or JSON.",
   "version": "1.0.0",
   "license": "MIT",
   "type": "module",
   "dependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-vue-next": "^1.0.0",
+    "reka-ui": "^2.11.0",
+    "tailwind-merge": "^3.7.0",
+    "tailwindcss": "^4.3.5",
     "vue": "^3.4.27"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.287",
-    "typescript": "7.0.2",
-    "extension": "^4.1.41"
+    "addons-linter": "^10.15.0",
+    "extension": "^4.1.41",
+    "typescript": "7.0.2"
   },
   "scripts": {
     "dev": "extension dev",

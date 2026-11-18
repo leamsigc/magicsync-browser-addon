@@ -16,9 +16,9 @@ Last updated: 2026-11-18
 
 ## Listing
 
-- Name: my-vue
+- Name: magicsyncdotdev
   <!-- The store title, 100 characters at most on every store. -->
-- Summary: Adds a sidebar panel to the browser.
+- Summary: Rank X posts by organic outlier score and copy them to AI.
   <!-- Chrome's summary, 132 characters at most. It doubles as the Safari
   subtitle only when it fits 30. -->
 - Subtitle: TODO a 30 character App Store subtitle
@@ -100,6 +100,13 @@ the extension to work" fails review on every store. -->
 Remote code: none. Every script ships inside the package, which is the
 answer to the remote code question on Chrome and Edge.
 
+The Firefox build reports one AMO warning (`UNSAFE_VAR_ASSIGNMENT`) for the
+post-text renderer. The renderer escapes all tweet text and entity labels
+before building the markup, and only inserts anchor tags whose href values
+are validated as http(s) URLs, so the HTML is sanitized. The warning is a
+false positive from static analysis of `v-html`; no page content is inserted
+unescaped.
+
 ### Test instructions
 
 TODO the steps a reviewer follows to see the extension work, with test
@@ -110,9 +117,15 @@ Edge certification notes below take the same steps.
 
 ### Reviewer notes
 
-TODO the steps a reviewer follows to exercise the extension, with test
-credentials when sign-in is required. Keep the build paragraph below: AMO
-wants a reproducible build for a bundled package.
+Build with `npm install` then `npm run build:firefox`, and load
+`dist/firefox/manifest.json` as a temporary add-on at
+`about:debugging#/runtime/this-firefox`. Visit `https://x.com`, open any public
+profile, and click the "Outliers" button in the profile header to open the
+panel. The panel lists that profile's posts ranked by organic outlier score;
+the "Copy AI" button copies an AI-ready markdown export. Log in to X in the
+same Firefox profile to scan a full timeline. No separate credentials are
+provided or required — public profiles work without an account. Keep the
+build paragraph below: AMO wants a reproducible build for a bundled package.
 
 Build from source with Node 22.12.0 and npm 10.9.0 (replace both with the
 output of node --version and npm --version on the machine that built the

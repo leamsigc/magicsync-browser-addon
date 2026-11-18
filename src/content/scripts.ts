@@ -1,66 +1,79 @@
 import {createApp} from 'vue'
 import ContentApp from './ContentApp.vue'
-import './styles.css'
+import cssUrl from '../styles.css'
+import {installGqlListener, installBodyTweaks, OPEN_PANEL_EVENT} from './lib/scan'
+import {installProfileButtons, destroyProfileButtons} from './components/profileButton'
 
-console.log('[From the page context] Hello from content_scripts!')
+const HOST_ID = '__ms_root__'
+const STYLE_ID = '__ms_styles__'
 
-/**
- * Extension.js content_script entrypoint. The framework calls this on
- * injection and calls the returned function on HMR/teardown to clean up.
- * Do not invoke it yourself.
- */
-export default function initial() {
-  const rootDiv = document.createElement('div')
-  rootDiv.setAttribute('data-extension-root', 'true')
-  // Isolate the host from page styles (e.g. example.com ships div{opacity:.8},
-  // which would otherwise fade the whole widget): the shadow DOM only protects
-  // descendants; the host element itself still takes page CSS.
-  rootDiv.style.cssText = 'all: initial !important'
-  document.body.appendChild(rootDiv)
-
-  // Injecting content_scripts inside a shadow dom
-  // prevents conflicts with the host page's styles.
-  // This way, styles from the extension won't leak into the host page.
-  const shadowRoot = rootDiv.attachShadow({mode: 'open'})
-
-  const styleElement = document.createElement('style')
-  shadowRoot.appendChild(styleElement)
-
-  fetchCSS().then((response) => (styleElement.textContent = response))
-
-  // Create container for Vue app
-  const contentDiv = document.createElement('div')
-  contentDiv.className = 'content_script'
-  shadowRoot.appendChild(contentDiv)
-
-  // Mount the Vue app to the container inside the shadow DOM
-  const app = createApp(ContentApp)
-  app.mount(contentDiv)
-
-  // The sidebar asks this page for its title over runtime messaging, and the
-  // answer leaves with the UI on teardown so a reload never answers twice.
-  chrome.runtime.onMessage.addListener(answerPageTitle)
-
-  return () => {
-    chrome.runtime.onMessage.removeListener(answerPageTitle)
-    rootDiv.remove()
+function styleText(): string {
+  try {
+    const raw = String(cssUrl)
+    const prefix = 'data:text/css;charset=utf-8,'
+    if (raw.startsWith(prefix)) return decodeURIComponent(raw.slice(prefix.length))
+    if (raw.startsWith('data:text/css,')) return decodeURIComponent(raw.slice('data:text/css,'.length))
+    return ''
+  } catch {
+    return ''
   }
 }
 
-function answerPageTitle(
-  message: {type?: string} | undefined,
-  _sender: chrome.runtime.MessageSender,
-  sendResponse: (answer: {title: string; url: string}) => void
-) {
-  if (!message || message.type !== 'getPageTitle') return
-
-  sendResponse({title: document.title, url: location.href})
+function injectStyles(): void {
+  if (document.getElementById(STYLE_ID)) return
+  const style = document.createElement('style')
+  style.id = STYLE_ID
+  style.textContent = styleText()
+  ;(document.head || document.documentElement).appendChild(style)
 }
 
-async function fetchCSS() {
-  const cssUrl = new URL('./styles.css', import.meta.url)
-  const response = await fetch(cssUrl)
-  const text = await response.text()
+export default function initial() {
+  if (window.location.pathname.startsWith('/i/oauth2')) return undefined
 
-  return response.ok ? text : Promise.reject(text)
+  injectStyles()
+
+  const host = document.createElement('div')
+  host.id = HOST_ID
+  host.className = 'dark'
+  host.style.cssText = 'position: relative; z-index: 9999;'
+  document.body.appendChild(host)
+
+  const app = createApp(ContentApp)
+  app.mount(host)
+
+  // Firefox does not support MV3's `world: MAIN`, so the manifest-declared
+  // listener is sandboxed there. Injecting it as a page script (the original
+  // extension's approach) installs it in the real page world on every browser.
+  // The listener's own install guard makes the duplicate Chromium injection a no-op.
+  const listenerScript = document.createElement('script')
+  listenerScript.src = chrome.runtime.getURL('listener.js')
+  ;(document.head || document.documentElement).appendChild(listenerScript)
+
+  const stopGql = installGqlListener()
+  const stopBody = installBodyTweaks()
+  installProfileButtons()
+
+  const onOpenPanel = () => window.dispatchEvent(new CustomEvent(OPEN_PANEL_EVENT))
+  window.addEventListener('ms:open-panel-request', onOpenPanel)
+
+  const onMessage = (
+    message: {type?: string} | undefined,
+    _sender: chrome.runtime.MessageSender,
+    sendResponse: (answer: {title: string; url: string}) => void,
+  ) => {
+    if (!message || message.type !== 'ms:get-page-title') return
+    sendResponse({title: document.title, url: location.href})
+  }
+  chrome.runtime.onMessage.addListener(onMessage)
+
+  return () => {
+    window.removeEventListener('ms:open-panel-request', onOpenPanel)
+    chrome.runtime.onMessage.removeListener(onMessage)
+    stopGql()
+    stopBody()
+    listenerScript.remove()
+    destroyProfileButtons()
+    app.unmount()
+    host.remove()
+  }
 }

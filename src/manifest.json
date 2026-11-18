@@ -1,20 +1,21 @@
 {
   "$schema": "https://json.schemastore.org/chrome-manifest.json",
+  "name": "magicsyncdotdev",
+  "short_name": "MagicSync",
+  "description": "Find any X (Twitter) profile's top organic outlier posts over 180 or 365 days. Filter boosted posts & copy to AI, CSV, or JSON.",
+  "homepage_url": "https://magicsync.dev",
+  "version": "1.2.5",
   "chromium:manifest_version": 3,
   "firefox:manifest_version": 2,
-  "version": "1.0.0",
   "firefox:browser_specific_settings": {
     "gecko": {
       "id": "{bbc73fbf-51e9-4cd1-983b-27f0b7bcc9c7}",
       "data_collection_permissions": {
-        "required": [
-          "none"
-        ]
+        "required": ["none"]
       }
     }
   },
-  "name": "my-vue",
-  "description": "Adds a sidebar panel to the browser with a simple Vue page.",
+  "host_permissions": ["https://magicsync.dev/*"],
   "icons": {
     "16": "images/icon-16.png",
     "32": "images/icon-32.png",
@@ -30,7 +31,7 @@
       "64": "images/icon-64.png",
       "128": "images/icon-128.png"
     },
-    "default_title": "Open Side Panel"
+    "default_title": "Open MagicSync"
   },
   "firefox:browser_action": {
     "default_icon": {
@@ -40,38 +41,44 @@
       "64": "images/icon-64.png",
       "128": "images/icon-128.png"
     },
-    "default_title": "Open Side Panel"
+    "default_title": "Open MagicSync"
   },
-  "chromium:side_panel": {
-    "default_path": "sidebar/index.html",
-    "default_title": "Side Panel Content"
-  },
-  "firefox:sidebar_action": {
-    "default_panel": "sidebar/index.html",
-    "default_title": "Side Panel Content",
-    "browser_style": false
-  },
-  "chromium:permissions": [
-    "sidePanel",
-    "tabs"
-  ],
-  "firefox:permissions": [
-    "tabs"
-  ],
   "background": {
     "chromium:service_worker": "background.ts",
-    "firefox:scripts": [
-      "background.ts"
-    ]
+    "firefox:scripts": ["background.ts"]
   },
   "content_scripts": [
     {
       "matches": [
-        "<all_urls>"
+        "https://twitter.com/*",
+        "https://x.com/*",
+        "https://pro.x.com/*",
+        "https://pro.twitter.com/*"
       ],
-      "js": [
-        "content/scripts.ts"
-      ]
+      "js": ["listener.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://twitter.com/*",
+        "https://x.com/*",
+        "https://pro.x.com/*",
+        "https://pro.twitter.com/*"
+      ],
+      "js": ["content/scripts.ts"],
+      "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "https://twitter.com/*",
+        "https://x.com/*",
+        "https://pro.x.com/*",
+        "https://pro.twitter.com/*"
+      ],
+      "resources": ["listener.js"]
     }
   ]
 }

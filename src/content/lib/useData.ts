@@ -16,8 +16,12 @@ function daysAgo(days: number): Date {
 
 export function isLoggedIn(): boolean {
   try {
-    if (detectPlatform().id === 'instagram') {
+    const platform = detectPlatform().id
+    if (platform === 'instagram') {
       return /(?:^|;\s*)(sessionid|ds_user_id)=/.test(document.cookie)
+    }
+    if (platform === 'linkedin') {
+      return /(?:^|;\s*)li_at=/.test(document.cookie)
     }
     const twid = readCookies().twid
     if (typeof twid === 'string' && twid.startsWith('u=')) return true
@@ -102,6 +106,22 @@ async function resolveUser(screenName?: string): Promise<User | null> {
       userCache.set(lower, guest)
       return guest
     }
+  }
+  // Instagram/LinkedIn have no profile API in the extension. The handle in the
+  // URL is a stable id — synthesize a user from it so a scan can load without
+  // waiting for a passive capture event (which can race the initial load).
+  const platform = detectPlatform()
+  if (platform.id !== 'x' && /^[A-Za-z0-9._-]{1,100}$/.test(name)) {
+    const synthetic: User = {
+      id: name,
+      uid: name,
+      platform: platform.id,
+      screen_name: name,
+      name,
+    }
+    userCache.set(lower, synthetic)
+    await putUsers([synthetic]).catch(() => {})
+    return synthetic
   }
   return null
 }

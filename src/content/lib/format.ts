@@ -9,6 +9,10 @@ export function postUrl(tweet: Tweet, handle?: string): string {
     if (code) return `https://www.instagram.com/p/${code}/`
     return handle ? `https://www.instagram.com/${handle}/` : 'https://www.instagram.com/'
   }
+  if (platform === 'linkedin') {
+    const urn = String(tweet.id).startsWith('urn:') ? tweet.id : `urn:li:activity:${tweet.id}`
+    return `https://www.linkedin.com/feed/update/${urn}/`
+  }
   return handle ? `https://x.com/${handle}/status/${tweet.id}` : `https://x.com/i/status/${tweet.id}`
 }
 

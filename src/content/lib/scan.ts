@@ -16,9 +16,11 @@ import {getAppProps, getFetchLimit as fetchLimit, updateAppProps} from './store'
 import {isQuote, isReply, isRetweet} from './format'
 import {detectPlatform, getPlatform} from './platform'
 import {installAllPlatformParsers} from './instagram-api'
+import {installLinkedInParsers} from './linkedin-api'
 import type {GraphQLMessage, RateLimit, ScanPayload, TimelineCoverage, Tweet, User} from './types'
 
 installAllPlatformParsers()
+installLinkedInParsers()
 
 export const PASSIVE_USER_EVENT = 'ms-passive-user'
 export const PASSIVE_TWEETS_EVENT = 'ms-passive-tweets'
@@ -67,17 +69,39 @@ function handleGqlMessage(message: GraphQLMessage): void {
   if (seenMessages.size > 200) seenMessages.clear()
   seenMessages.add(fingerprint)
 
+  // LinkedIn activity feeds arrive as an RSC (React Server Components) stream,
+  // not JSON. Its parser consumes the raw text, so skip JSON.parse for it.
   let payload: any
-  try {
-    payload = JSON.parse(message.text)
-  } catch {
-    return
+  if (platform === 'linkedin') {
+    payload = message.text
+  } else {
+    try {
+      payload = JSON.parse(message.text)
+    } catch {
+      return
+    }
   }
 
   try {
     if (platform === 'x') {
       normalizeUser(payload)
       unwrapVisibility(payload)
+    }
+
+    // LinkedIn's activity payload has no author profile data. Synthesize a
+    // stable User from the handle in the URL so the profile can be resolved
+    // and captured posts can be associated with it.
+    if (platform === 'linkedin' && message.requestUsername) {
+      const handle = message.requestUsername
+      const synthetic: User = {
+        id: handle,
+        uid: handle,
+        platform: 'linkedin',
+        screen_name: handle,
+        name: handle,
+      }
+      insertUsers([synthetic]).catch(() => {})
+      window.dispatchEvent(new CustomEvent(PASSIVE_USER_EVENT, {detail: synthetic}))
     }
 
     if (adapter.isProfileOp(message.op)) {
@@ -98,22 +122,35 @@ function handleGqlMessage(message: GraphQLMessage): void {
       return
     }
     if (adapter.isTimelineOp(message.op)) {
-      const page = adapter.parseTimeline(payload, message.userId || message.requestUserId)
-      for (const user of page.users) {
-        if (user?.id && user?.screen_name) window.dispatchEvent(new CustomEvent(PASSIVE_USER_EVENT, {detail: user}))
+      const processTimeline = () => {
+        try {
+          const page = adapter.parseTimeline(payload, message.userId || message.requestUserId || message.requestUsername)
+          for (const user of page.users) {
+            if (user?.id && user?.screen_name) window.dispatchEvent(new CustomEvent(PASSIVE_USER_EVENT, {detail: user}))
+          }
+          if (page.tweets.length > 0) {
+            const pageWithPlatform = {...page, tweets: page.tweets.map((t) => ({...t, platform}))}
+            const author = page.users.find((user) => user.id === (message.userId || message.requestUserId || message.requestUsername))
+            saveCapturedTweets(pageWithPlatform.tweets, page.cursor, {
+              op: message.op,
+              userId: message.userId || message.requestUserId || message.requestUsername,
+              requestCursor: message.requestCursor,
+              pinnedIds: author?.pinned_tweet_ids_str || [],
+            }).then(() => {
+              window.dispatchEvent(new CustomEvent(PASSIVE_TWEETS_EVENT, {detail: pageWithPlatform}))
+            }).catch((error) => console.warn('[passiveCapture] save failed:', error))
+          }
+        } catch { /* ignore */ }
       }
-      if (page.tweets.length > 0) {
-        const pageWithPlatform = {...page, tweets: page.tweets.map((t) => ({...t, platform}))}
-        const author = page.users.find((user) => user.id === (message.userId || message.requestUserId))
-        saveCapturedTweets(pageWithPlatform.tweets, page.cursor, {
-          op: message.op,
-          userId: message.userId || message.requestUserId,
-          requestCursor: message.requestCursor,
-          pinnedIds: author?.pinned_tweet_ids_str || [],
-        }).then(() => {
-          window.dispatchEvent(new CustomEvent(PASSIVE_TWEETS_EVENT, {detail: pageWithPlatform}))
-        }).catch((error) => console.warn('[passiveCapture] save failed:', error))
-      }
+      // LinkedIn's parser reads impression counts from the rendered feed.
+      // On a cold page load React can take several seconds to paint the RSC
+      // stream, so run once early (no DOM stats yet) and again later to fill
+      // in views for the current user's own posts. bulkPutTweets overwrites by
+      // id, so the second pass upgrades the stored rows in place.
+      if (platform === 'linkedin') {
+        setTimeout(processTimeline, 600)
+        setTimeout(processTimeline, 3500)
+      } else processTimeline()
     }
   } catch { /* ignore */ }
 }
@@ -274,7 +311,9 @@ function fingerprint(tweets: Tweet[], deleted: string[], range?: {fromMs: number
 export async function getCachedProfile(screenName: string): Promise<{profile?: any; tweets: Tweet[]} | null> {
   const name = screenName.replace(/^@/, '').trim()
   const platform = detectPlatform().id
-  const handleOk = platform === 'instagram' ? /^[A-Za-z0-9._]{1,30}$/.test(name) : /^[A-Za-z0-9_]{1,15}$/.test(name)
+  const handleOk = platform === 'linkedin'
+    ? /^[A-Za-z0-9-]{1,100}$/.test(name)
+    : platform === 'instagram' ? /^[A-Za-z0-9._]{1,30}$/.test(name) : /^[A-Za-z0-9_]{1,15}$/.test(name)
   if (!handleOk || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return null
   try {
     const response = await new Promise<any>((resolve) => {
@@ -360,17 +399,19 @@ export async function publishScan(user: User, tweets: Tweet[]): Promise<void> {
   const platform = user.platform || detectPlatform().id
   const screenName = (user.screen_name || '').replace(/^@/, '').trim()
   const id = user.uid || user.id_str || user.id
-  // X handles: 1-15 [A-Za-z0-9_]; Instagram: 1-30 [A-Za-z0-9._]
-  const handleOk = platform === 'instagram'
-    ? /^[A-Za-z0-9._]{1,30}$/.test(screenName)
-    : /^[A-Za-z0-9_]{1,15}$/.test(screenName)
-  if (!handleOk || !/^\d{1,25}$/.test(String(id))) return
+  // X handles: 1-15 [A-Za-z0-9_]; Instagram: 1-30 [A-Za-z0-9._];
+  // LinkedIn: 1-100 [A-Za-z0-9-] (public profile ids may contain hyphens).
+  const handleOk = platform === 'linkedin'
+    ? /^[A-Za-z0-9-]{1,100}$/.test(screenName)
+    : platform === 'instagram' ? /^[A-Za-z0-9._]{1,30}$/.test(screenName) : /^[A-Za-z0-9_]{1,15}$/.test(screenName)
+  const idOk = platform === 'linkedin' ? /^[A-Za-z0-9-]{1,100}$/.test(String(id)) : /^\d{1,25}$/.test(String(id))
+  if (!handleOk || !idOk) return
 
   const visible = tweets
     .filter((tweet) => tweet.id && /^\d{10,25}$/.test(tweet.id) && !isRetweet(tweet))
-    .sort((a, b) => platform === 'instagram'
-      ? (b.favorite_count || 0) - (a.favorite_count || 0)
-      : (b.view_count || 0) - (a.view_count || 0))
+    .sort((a, b) => platform === 'x'
+      ? (b.view_count || 0) - (a.view_count || 0)
+      : (b.favorite_count || 0) - (a.favorite_count || 0))
     .slice(0, MAX_TWEETS)
   const seen = new Set(tweets.map((tweet) => tweet.id))
   const existing = deletedIds.get(String(id))

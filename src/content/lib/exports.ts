@@ -114,9 +114,10 @@ export function aiPrompt(tweets: Tweet[], options: {baseline?: Baseline; limit?:
   const breakdown = describePosts(ranked)
   const platform = detectPlatform()
   const isInstagram = platform.id === 'instagram'
+  const isLinkedIn = platform.id === 'linkedin'
   const platformName = platform.label
-  const postTypes = isInstagram ? 'Post or Reel' : 'Post, Quote, or Reply'
-  const postFormats = isInstagram ? 'standalone posts and reels' : 'standalone posts, quote posts, or replies'
+  const postTypes = isInstagram ? 'Post or Reel' : isLinkedIn ? 'Post or Article' : 'Post, Quote, or Reply'
+  const postFormats = isInstagram ? 'standalone posts and reels' : isLinkedIn ? 'standalone posts and articles' : 'standalone posts, quote posts, or replies'
   const baselineLabel = baseline.medianViews > 0
     ? `relative to their median baseline of ${formatCount(Math.round(baseline.medianViews), {useDecimal: true})} views`
     : `relative to their median engagement baseline of ${formatCount(Math.round(baseline.medianEngagement), {useDecimal: true})}`
@@ -125,8 +126,8 @@ export function aiPrompt(tweets: Tweet[], options: {baseline?: Baseline; limit?:
     '',
     'Use this dataset to:',
     `1. Identify the exact hook patterns, pacing, specificity, topic angles, and post formats (${postFormats}) that drive their biggest organic outliers and highest bookmark save rates.`,
-    `2. Extract reusable post templates and voice rules across formats (opening line structure, ${isInstagram ? 'how they frame reels vs. standalone posts' : 'how they frame quote commentary vs. standalone posts'}, sentence length, proof/numbers, contrast).`,
-    `3. Help me brainstorm and draft new high-outlier ${isInstagram ? 'posts and reels' : 'posts, quote takes, and replies'} using these proven structures without generic AI filler.`,
+    `2. Extract reusable post templates and voice rules across formats (opening line structure, ${isInstagram ? 'how they frame reels vs. standalone posts' : isLinkedIn ? 'how they frame articles vs. standalone posts' : 'how they frame quote commentary vs. standalone posts'}, sentence length, proof/numbers, contrast).`,
+    `3. Help me brainstorm and draft new high-outlier ${isInstagram ? 'posts and reels' : isLinkedIn ? 'posts and articles' : 'posts, quote takes, and replies'} using these proven structures without generic AI filler.`,
     '',
     markdownForPosts(ranked, {...options, baseline, label: 'Top Organic Posts'}),
   ].join('\n')

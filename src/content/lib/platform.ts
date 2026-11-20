@@ -140,7 +140,7 @@ const adapters: Record<PlatformId, PlatformAdapter> = {
     isProtectedPath: (p) => /^(feed|messaging|notifications|jobs|mynetwork|settings)(\/|$)/.test(p.substring(1)),
     buildPostUrl: (handle, postId) => `https://www.linkedin.com/feed/update/${postId}/`,
     buildProfileUrl: (handle) => `https://www.linkedin.com/in/${handle}/`,
-    isTimelineOp: () => false,
+    isTimelineOp: (op) => op === 'LinkedInActivity' || op === 'LinkedInActivityPage',
     isProfileOp: () => false,
     parseTimeline: () => notConfiguredPage,
     parseProfile: () => null,

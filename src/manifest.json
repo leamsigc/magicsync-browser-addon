@@ -57,7 +57,9 @@
         "https://pro.x.com/*",
         "https://pro.twitter.com/*",
         "https://www.instagram.com/*",
-        "https://instagram.com/*"
+        "https://instagram.com/*",
+        "https://www.linkedin.com/*",
+        "https://linkedin.com/*"
       ],
       "js": ["listener.js"],
       "run_at": "document_start",
@@ -70,7 +72,9 @@
         "https://pro.x.com/*",
         "https://pro.twitter.com/*",
         "https://www.instagram.com/*",
-        "https://instagram.com/*"
+        "https://instagram.com/*",
+        "https://www.linkedin.com/*",
+        "https://linkedin.com/*"
       ],
       "js": ["content/scripts.ts"],
       "run_at": "document_end"

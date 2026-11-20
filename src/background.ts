@@ -95,9 +95,15 @@ import {BASE_URL_STORAGE_KEY, DEFAULT_BASE_URL, normalizeBaseUrl} from "./lib/ba
     }
   );
 
+  function validHandle(platform: string, name: string): boolean {
+    if (platform === "linkedin") return /^[A-Za-z0-9-]{1,100}$/.test(name);
+    if (platform === "instagram") return /^[A-Za-z0-9._]{1,30}$/.test(name);
+    return /^[A-Za-z0-9_]{1,15}$/.test(name);
+  }
+
   async function getProfile(screenName: string, platform = "x"): Promise<ProfileResult> {
     let name = screenName.replace(/^@/, "").trim();
-    const handleOk = platform === "instagram" ? /^[A-Za-z0-9._]{1,30}$/.test(name) : /^[A-Za-z0-9_]{1,15}$/.test(name);
+    const handleOk = validHandle(platform, name);
     if (!handleOk) return {profile: null, tweets: []};
 
     let key = `${platform}:${name.toLowerCase()}`;
@@ -129,7 +135,7 @@ import {BASE_URL_STORAGE_KEY, DEFAULT_BASE_URL, normalizeBaseUrl} from "./lib/ba
   function publishScan(payload: PublishPayload): void {
     let name = payload?.profile?.screen_name?.replace(/^@/, "").trim() || "";
     const platform = payload?.platform || "x";
-    const handleOk = platform === "instagram" ? /^[A-Za-z0-9._]{1,30}$/.test(name) : /^[A-Za-z0-9_]{1,15}$/.test(name);
+    const handleOk = validHandle(platform, name);
     if (!handleOk || !Array.isArray(payload.tweets)) return;
 
     let key = `${platform}:${name.toLowerCase()}`;
@@ -148,9 +154,9 @@ import {BASE_URL_STORAGE_KEY, DEFAULT_BASE_URL, normalizeBaseUrl} from "./lib/ba
 
     let tweets = payload.tweets
       .filter((n) => !!n?.id)
-      .sort((n, m) => platform === "instagram"
-        ? (Number(m.likes) || 0) - (Number(n.likes) || 0)
-        : (Number(m.views) || 0) - (Number(n.views) || 0))
+      .sort((n, m) => platform === "x"
+        ? (Number(m.views) || 0) - (Number(n.views) || 0)
+        : (Number(m.likes) || 0) - (Number(n.likes) || 0))
       .slice(0, 1e3);
     entry.tweets = tweets;
 

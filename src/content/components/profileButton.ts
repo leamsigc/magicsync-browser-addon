@@ -9,14 +9,20 @@ let debounce: ReturnType<typeof setTimeout> | undefined
 let columnObserver: MutationObserver | undefined
 let bodyObserver: MutationObserver | undefined
 
+function columnSelector(): string {
+  const platform = detectPlatform().id
+  if (platform === 'instagram') return 'header'
+  if (platform === 'linkedin') return 'main'
+  return '[data-testid="primaryColumn"]'
+}
+
 /** Vue app injected into the profile header's action row. */
 export function installProfileButtons(): void {
   observeColumn()
 }
 
 function observeColumn(): void {
-  const platform = detectPlatform().id
-  const column = document.querySelector(platform === 'instagram' ? 'header' : '[data-testid="primaryColumn"]')
+  const column = document.querySelector(columnSelector())
   if (column) {
     columnObserver?.disconnect()
     columnObserver = new MutationObserver(schedule)
@@ -26,7 +32,7 @@ function observeColumn(): void {
   }
   if (!bodyObserver && document.body) {
     bodyObserver = new MutationObserver(() => {
-      if (document.querySelector(platform === 'instagram' ? 'header' : '[data-testid="primaryColumn"]')) {
+      if (document.querySelector(columnSelector())) {
         bodyObserver?.disconnect()
         bodyObserver = undefined
         observeColumn()
@@ -56,7 +62,7 @@ function update(): void {
     roots.slice().forEach((entry) => teardown(entry.container))
     return
   }
-  const column = document.querySelector(detectPlatform().id === 'instagram' ? 'header' : '[data-testid="primaryColumn"]')
+  const column = document.querySelector(columnSelector())
   if (!column) return
 
   const existing = column.querySelector(`.${CLASS}`) as HTMLElement | null
@@ -82,6 +88,28 @@ function update(): void {
 }
 
 function findActionRow(column: Element): {parent: Element; before?: Element; inActionRow: boolean} | undefined {
+  if (detectPlatform().id === 'linkedin') {
+    // The top card's action row groups Message + Follow/Connect buttons.
+    const buttons = Array.from(column.querySelectorAll('button'))
+    const action = buttons.find((b) => {
+      const text = (b.textContent || '').trim()
+      const aria = b.getAttribute('aria-label') || ''
+      return /^(Follow|Connect|Message|Pending)$/i.test(text) || /^(Follow|Connect) /.test(aria)
+    })
+    if (action) {
+      let row: Element | null = action.parentElement
+      while (row && row !== column && row.querySelectorAll('button').length < 2) row = row.parentElement
+      if (row && row !== column && row.querySelectorAll('button').length >= 2 && row.parentElement) {
+        return {parent: row.parentElement, before: row, inActionRow: true}
+      }
+      if (action.parentElement) return {parent: action.parentElement, before: action, inActionRow: true}
+    }
+    // Own profile has no Follow/Message buttons: place the button just before
+    // the first feed card, i.e. directly below the profile header.
+    const firstCard = column.querySelector('[componentkey]')
+    if (firstCard?.parentElement) return {parent: firstCard.parentElement, before: firstCard, inActionRow: false}
+    return {parent: column, before: column.firstElementChild || undefined, inActionRow: false}
+  }
   if (detectPlatform().id === 'instagram') {
     const buttons = Array.from(column.querySelectorAll('button'))
     const action = buttons.find((b) => /follow|following|message|followed/i.test((b.textContent || '').trim())) || buttons[0]

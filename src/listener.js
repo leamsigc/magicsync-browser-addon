@@ -3,6 +3,7 @@
 (() => {
   var xPattern = /\/graphql\/([^/?#]+)\/(UserByScreenName|UserByRestId|UsersByRestIds|UsersByScreenNames|ProfileSpotlightsQuery|UserOriginalsTimeline|UserTweets|UserTweetsAndReplies|UserRepliesTimeline|UserHighlightsTweets|UserMedia|UserPhotoTimeline|UserVideoTimeline|UserArticlesTweets)(?:[/?#]|$)/;
   var igGraphql = /instagram\.com\/(api\/graphql|graphql\/query)(?:[/?#]|$)/;
+  var liActivity = /linkedin\.com\/flagship-web\/in\/([^/?#]+)\/recent-activity(?:\/|$)/;
   function xVars(t) {
     try {
       let i = new URL(t, location.origin).searchParams.get("variables");
@@ -84,6 +85,15 @@
         };
       }
     } catch {}
+    try {
+      let m = liActivity.exec(t);
+      if (m) return {
+        platform: "linkedin",
+        op: "LinkedInActivity",
+        queryId: void 0,
+        requestUsername: decodeURIComponent(m[1])
+      };
+    } catch {}
     return null;
   }
   if (!window.__msListenerInstalled) {
@@ -142,50 +152,62 @@
         return n.call(this, r);
       };
     } catch {}
-    try {
-      let e = window.fetch;
-      typeof e == "function" && (window.fetch = function(n, r) {
-        let o = e.call(this, n, r);
-        try {
-          let url = typeof n == "string" ? n : n instanceof URL ? n.href : n?.url || "";
-          let headers = r?.headers || (n && typeof n == "object" ? n.headers : void 0);
-          let info = identify(url, headers, r?.body);
-          if (info) {
-            o.then(u => {
-              let f = R(u.headers);
-              if (u.ok) return u.clone().text().then(h => {
-                h && s({
+    // Some pages (notably LinkedIn, together with other injected scripts)
+    // reassign window.fetch after we patch it at document_start. Re-install on
+    // a short interval so capture keeps working for the whole page lifetime.
+    let patchFetch = () => {
+      try {
+        let e = window.fetch;
+        if (typeof e != "function" || e.__msFetchPatched) return;
+        let wrapper = function(n, r) {
+          let o = e.call(this, n, r);
+          try {
+            let url = typeof n == "string" ? n : n instanceof URL ? n.href : n?.url || "";
+            let headers = r?.headers || (n && typeof n == "object" ? n.headers : void 0);
+            let info = identify(url, headers, r?.body);
+            if (info) {
+              o.then(u => {
+                let f = R(u.headers);
+                if (u.ok) return u.clone().text().then(h => {
+                  h && s({
+                    caller: "__x_gql__",
+                    platform: info.platform,
+                    op: info.op,
+                    queryId: info.queryId,
+                    text: h,
+                    limit: f,
+                    userId: info.userId || info.requestUserId,
+                    requestUsername: info.requestUsername,
+                    requestCursor: info.requestCursor
+                  });
+                });
+                (u.status === 429 || f) && s({
                   caller: "__x_gql__",
                   platform: info.platform,
                   op: info.op,
                   queryId: info.queryId,
-                  text: h,
-                  limit: f,
+                  text: "",
                   userId: info.userId || info.requestUserId,
                   requestUsername: info.requestUsername,
-                  requestCursor: info.requestCursor
+                  requestCursor: info.requestCursor,
+                  limit: u.status === 429 && !f?.remain ? {
+                    remain: "0",
+                    reset: String(Math.floor(Date.now() / 1e3) + 300)
+                  } : f
                 });
-              });
-              (u.status === 429 || f) && s({
-                caller: "__x_gql__",
-                platform: info.platform,
-                op: info.op,
-                queryId: info.queryId,
-                text: "",
-                userId: info.userId || info.requestUserId,
-                requestUsername: info.requestUsername,
-                requestCursor: info.requestCursor,
-                limit: u.status === 429 && !f?.remain ? {
-                  remain: "0",
-                  reset: String(Math.floor(Date.now() / 1e3) + 300)
-                } : f
-              });
-            }).catch(() => {});
-          }
-        } catch {}
-        return o;
-      });
-    } catch {}
+              }).catch(() => {});
+            }
+          } catch {}
+          return o;
+        };
+        wrapper.__msFetchPatched = true;
+        window.fetch = wrapper;
+      } catch {}
+    };
+    patchFetch();
+    setTimeout(patchFetch, 100);
+    setTimeout(patchFetch, 800);
+    setInterval(patchFetch, 2000);
     window.addEventListener("message", ({data: e, origin: n}) => {
       if (n === location.origin && typeof e == "object" && e?.caller === "__x__" && e.type === "drain_gql") {
         for (i = !0; t.length > 0; ) {

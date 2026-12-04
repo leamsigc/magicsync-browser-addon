@@ -11,13 +11,19 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
-// TypeScript 7's JS API does not expose transpileModule; fall back to a
-// co-installed TypeScript 5.x when the project uses the native 7.x release.
+// TypeScript 7's JS API does not expose transpileModule; fall back to the
+// co-installed TypeScript 5.x (`typescript5` alias) when the project uses the
+// native 7.x release.
 let ts;
-try {
-  const candidate = require("typescript");
-  ts = candidate && candidate.transpileModule ? candidate : null;
-} catch {}
+for (const name of ["typescript5", "typescript"]) {
+  try {
+    const candidate = require(name);
+    if (candidate && candidate.transpileModule) {
+      ts = candidate;
+      break;
+    }
+  } catch {}
+}
 if (!ts) {
   try {
     const base = path.resolve(__dirname, "node_modules/.pnpm");

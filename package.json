@@ -19,7 +19,8 @@
     "@types/chrome": "^0.0.287",
     "addons-linter": "^10.15.0",
     "extension": "^4.1.41",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "typescript5": "npm:typescript@5.9.3"
   },
   "scripts": {
     "dev": "extension dev",

@@ -9,6 +9,9 @@ coverage
 # production
 dist
 
+# packaged releases (built by CI, attached to GitHub Releases)
+release
+
 # misc
 .DS_Store
 

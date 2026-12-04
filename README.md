@@ -24,6 +24,29 @@ Instagram collection relies on the page's own GraphQL traffic: open a profile an
 ### Base URL
 Settings → Service → **Base URL** controls both the profile links (`<base>/<platform>/<handle>`) and the endpoint used for public scan uploads (`<base>/api/v1/ingest`, `<base>/api/v1/profile`). Default is `https://magicsync.dev/`. The value is shared with the background service worker via extension storage.
 
+## Download prebuilt packages
+
+Every push to `main` rebuilds the extension for all supported browsers and attaches the ZIP packages to the [latest build release](https://github.com/leamsigc/magicsync-browser-addon/releases/tag/latest). Version tags (`v*`) publish a stable release. You can also download the workflow artifact from the [Actions](https://github.com/leamsigc/magicsync-browser-addon/actions) tab (requires a GitHub account).
+
+| Package | Browsers | How to install |
+| --- | --- | --- |
+| `...-chrome.zip` | Chrome | Unzip → `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select the unzipped folder |
+| `...-chromium.zip` | Chromium | Unzip → `chrome://extensions` → **Load unpacked** |
+| `...-edge.zip` | Microsoft Edge | Unzip → `edge://extensions` → enable **Developer mode** → **Load unpacked** |
+| `...-brave.zip` | Brave | Unzip → `brave://extensions` → enable **Developer mode** → **Load unpacked** |
+| `...-opera.zip` | Opera | Unzip → `opera://extensions` → enable **Developer mode** → **Load unpacked** |
+| `...-vivaldi.zip` | Vivaldi | Unzip → `vivaldi://extensions` → enable **Developer mode** → **Load unpacked** |
+| `...-yandex.zip` | Yandex Browser | Unzip → `browser://extensions` → enable **Developer mode** → **Load unpacked** |
+| `...-firefox.zip` | Firefox | Unzip → `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `manifest.json` |
+| `...-waterfox.zip` | Waterfox | Same as Firefox |
+| `...-librewolf.zip` | LibreWolf | Same as Firefox |
+| `...-zen.zip` | Zen Browser | Same as Firefox |
+| `...-floorp.zip` | Floorp | Same as Firefox |
+
+Each release also includes `SHA256SUMS.txt` so you can verify a download.
+
+Chromium-based packages use Manifest V3. Firefox-based packages use Manifest V2, which Firefox loads as a temporary add-on; a permanent Firefox install requires signing through [addons.mozilla.org](https://addons.mozilla.org/developers/). Safari is not included because it requires macOS/Xcode and cannot be installed from a ZIP.
+
 ## Commands
 
 ```bash
@@ -33,6 +56,7 @@ pnpm build
 pnpm build:chrome
 pnpm build:firefox
 pnpm build:edge
+pnpm build:all   # every supported browser → release/*.zip + SHA256SUMS.txt
 pnpm preview
 ```
 

@@ -59,7 +59,10 @@
         "https://www.instagram.com/*",
         "https://instagram.com/*",
         "https://www.linkedin.com/*",
-        "https://linkedin.com/*"
+        "https://linkedin.com/*",
+        "https://www.facebook.com/*",
+        "https://facebook.com/*",
+        "https://m.facebook.com/*"
       ],
       "js": ["listener.js"],
       "run_at": "document_start",
@@ -74,7 +77,10 @@
         "https://www.instagram.com/*",
         "https://instagram.com/*",
         "https://www.linkedin.com/*",
-        "https://linkedin.com/*"
+        "https://linkedin.com/*",
+        "https://www.facebook.com/*",
+        "https://facebook.com/*",
+        "https://m.facebook.com/*"
       ],
       "js": ["content/scripts.ts"],
       "run_at": "document_end"

@@ -13,22 +13,53 @@ import {
 } from './db'
 import {fetchTimelinePage, normalizeUser, parseProfileTimeline, TIMELINE_OPS, unwrapVisibility, updateQueryIds} from './api'
 import {getAppProps, getFetchLimit as fetchLimit, updateAppProps} from './store'
-import {isQuote, isReply, isRetweet} from './format'
+import {currentScreenName, isQuote, isReply, isRetweet} from './format'
 import {detectPlatform, getPlatform} from './platform'
 import {installAllPlatformParsers} from './instagram-api'
 import {installLinkedInParsers} from './linkedin-api'
+import {installFacebookParsers, parseFacebookSsr} from './facebook-api'
 import type {GraphQLMessage, RateLimit, ScanPayload, TimelineCoverage, Tweet, User} from './types'
 
 installAllPlatformParsers()
 installLinkedInParsers()
+installFacebookParsers()
 
 export const PASSIVE_USER_EVENT = 'ms-passive-user'
 export const PASSIVE_TWEETS_EVENT = 'ms-passive-tweets'
 export const REFRESH_DATA_EVENT = 'ms:refresh-data'
 export const OPEN_PANEL_EVENT = 'ms:open-panel'
 
+/** Facebook server-renders the first reels page into Relay JSON scripts. */
+export function captureFacebookSsr(): void {
+  if (detectPlatform().id !== 'facebook' || typeof document === 'undefined') return
+  const handle = currentScreenName()
+  if (!handle) return
+  try {
+    const scripts = Array.from(document.querySelectorAll('script[type="application/json"]'))
+      .map((s) => s.textContent || '')
+      .filter((t) => t.includes('aggregated_fb_shorts'))
+    if (!scripts.length) return
+    const page = parseFacebookSsr(scripts, handle)
+    if (!page.tweets.length) return
+    void saveCapturedTweets(page.tweets, undefined, {op: 'FacebookReelsSsr', userId: handle})
+      .then(() => window.dispatchEvent(new CustomEvent(PASSIVE_TWEETS_EVENT, {detail: page})))
+      .catch(() => {})
+  } catch { /* ignore */ }
+}
+
 export function triggerOpenPanel(): void {
   window.dispatchEvent(new CustomEvent(OPEN_PANEL_EVENT))
+}
+
+// Data capture is inert until the user opens the panel. The page-world
+// listener still watches the network (cheap), but nothing is parsed, stored or
+// published while the panel is collapsed.
+let captureEnabled = false
+export function enableCapture(): void {
+  if (captureEnabled) return
+  captureEnabled = true
+  try { window.postMessage({caller: '__x__', type: 'enable_capture'}, location.origin) } catch { /* ignore */ }
+  captureFacebookSsr()
 }
 
 const TIMELINE_OPS_SET = new Set([
@@ -56,6 +87,7 @@ export function installGqlListener(): () => void {
 }
 
 function handleGqlMessage(message: GraphQLMessage): void {
+  if (!captureEnabled) return
   const platform = message.platform || detectPlatform().id
   const adapter = getPlatform(platform)
   if (platform === 'x') updateQueryIds(message.op, message.queryId)
@@ -72,7 +104,8 @@ function handleGqlMessage(message: GraphQLMessage): void {
   // LinkedIn activity feeds arrive as an RSC (React Server Components) stream,
   // not JSON. Its parser consumes the raw text, so skip JSON.parse for it.
   let payload: any
-  if (platform === 'linkedin') {
+  if (platform === 'linkedin' || platform === 'facebook') {
+    // LinkedIn streams RSC; Facebook GraphQL batches newline-delimited JSON.
     payload = message.text
   } else {
     try {
@@ -91,12 +124,12 @@ function handleGqlMessage(message: GraphQLMessage): void {
     // LinkedIn's activity payload has no author profile data. Synthesize a
     // stable User from the handle in the URL so the profile can be resolved
     // and captured posts can be associated with it.
-    if (platform === 'linkedin' && message.requestUsername) {
+    if ((platform === 'linkedin' || platform === 'facebook') && message.requestUsername) {
       const handle = message.requestUsername
       const synthetic: User = {
         id: handle,
         uid: handle,
-        platform: 'linkedin',
+        platform,
         screen_name: handle,
         name: handle,
       }
@@ -150,6 +183,10 @@ function handleGqlMessage(message: GraphQLMessage): void {
       if (platform === 'linkedin') {
         setTimeout(processTimeline, 600)
         setTimeout(processTimeline, 3500)
+      } else if (platform === 'facebook') {
+        // Parsing a multi-megabyte batched response is deferred so it never
+        // runs inside the network message handler during scrolling.
+        setTimeout(processTimeline, 50)
       } else processTimeline()
     }
   } catch { /* ignore */ }

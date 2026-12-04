@@ -4,7 +4,7 @@ import AppIcon from './AppIcon.vue'
 import MainPanel from './MainPanel.vue'
 import {isProtectedPath} from '../lib/format'
 import {appProps, visible, setVisible} from '../lib/store'
-import {OPEN_PANEL_EVENT} from '../lib/scan'
+import {OPEN_PANEL_EVENT, enableCapture} from '../lib/scan'
 import {initData} from '../lib/useData'
 
 const mounted = ref(visible.value)
@@ -24,6 +24,8 @@ function detectTheme(): void {
 function open(): void {
   mounted.value = true
   setVisible(true)
+  // Start parsing/capturing only now, so idle visits stay cheap.
+  enableCapture()
   if (!stopData) stopData = initData()
 }
 

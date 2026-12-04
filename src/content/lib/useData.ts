@@ -23,6 +23,9 @@ export function isLoggedIn(): boolean {
     if (platform === 'linkedin') {
       return /(?:^|;\s*)li_at=/.test(document.cookie)
     }
+    if (platform === 'facebook') {
+      return /(?:^|;\s*)c_user=/.test(document.cookie)
+    }
     const twid = readCookies().twid
     if (typeof twid === 'string' && twid.startsWith('u=')) return true
     return !!document.cookie.match(/(?:^|;\s*)gt=/)
@@ -222,7 +225,9 @@ async function refreshFromPassive(): Promise<void> {
   const current = user.value
   if (!current?.id) return
   const id = current.uid || current.id
-  const start = fromDate.value.getTime()
+  // Must match load(): "All time" means everything, not the 180-day fallback
+  // used by fromDate (which would silently drop older captured posts).
+  const start = actualPeriod.value === -1 ? 0 : fromDate.value.getTime()
   const found = await scanTweets(id, start).catch(() => [])
   if (!found.length) return
   const key = keyFor(current.screen_name, actualPeriod.value)

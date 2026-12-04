@@ -1,5 +1,4 @@
 import {computed, reactive, ref} from 'vue'
-import {isProtectedPath} from './format'
 import {BASE_URL_STORAGE_KEY, DEFAULT_BASE_URL, normalizeBaseUrl} from '../../lib/base-url'
 import type {AppProps} from './types'
 
@@ -11,7 +10,7 @@ export const DEFAULT_APP_PROPS: AppProps = {
   isAutoResize: true,
   hideChatbox: true,
   period: -1,
-  visible: true,
+  visible: false,
   sort: 'outlier_score',
   desc: true,
   shareCommunityCache: true,
@@ -70,7 +69,9 @@ window.addEventListener('resize', () => {
   }
 })
 
-export const visible = ref(!isProtectedPath(window.location.pathname) && getAppProps().visible)
+// Always start collapsed. Data capture/loading is gated on the user opening
+// the panel, so idle page visits do no parsing, storage writes or API calls.
+export const visible = ref(false)
 
 export function setVisible(next: boolean): void {
   visible.value = next

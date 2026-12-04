@@ -13,6 +13,7 @@ function columnSelector(): string {
   const platform = detectPlatform().id
   if (platform === 'instagram') return 'header'
   if (platform === 'linkedin') return 'main'
+  if (platform === 'facebook') return '[role="main"]'
   return '[data-testid="primaryColumn"]'
 }
 
@@ -88,6 +89,16 @@ function update(): void {
 }
 
 function findActionRow(column: Element): {parent: Element; before?: Element; inActionRow: boolean} | undefined {
+  if (detectPlatform().id === 'facebook') {
+    const buttons = Array.from(column.querySelectorAll('button,[role="button"]'))
+    const action = buttons.find((b) => {
+      const text = (b.textContent || '').trim()
+      const aria = b.getAttribute('aria-label') || ''
+      return /^(Follow|Message|Like)$/i.test(text) || /^(Follow|Message) /.test(aria)
+    })
+    if (action?.parentElement) return {parent: action.parentElement, before: action, inActionRow: true}
+    return {parent: column, before: column.firstElementChild || undefined, inActionRow: false}
+  }
   if (detectPlatform().id === 'linkedin') {
     // The top card's action row groups Message + Follow/Connect buttons.
     const buttons = Array.from(column.querySelectorAll('button'))

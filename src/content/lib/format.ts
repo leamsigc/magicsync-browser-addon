@@ -13,6 +13,9 @@ export function postUrl(tweet: Tweet, handle?: string): string {
     const urn = String(tweet.id).startsWith('urn:') ? tweet.id : `urn:li:activity:${tweet.id}`
     return `https://www.linkedin.com/feed/update/${urn}/`
   }
+  if (platform === 'facebook') {
+    return `https://www.facebook.com/reel/${tweet.id}/`
+  }
   return handle ? `https://x.com/${handle}/status/${tweet.id}` : `https://x.com/i/status/${tweet.id}`
 }
 

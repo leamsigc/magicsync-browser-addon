@@ -4,6 +4,23 @@
   var xPattern = /\/graphql\/([^/?#]+)\/(UserByScreenName|UserByRestId|UsersByRestIds|UsersByScreenNames|ProfileSpotlightsQuery|UserOriginalsTimeline|UserTweets|UserTweetsAndReplies|UserRepliesTimeline|UserHighlightsTweets|UserMedia|UserPhotoTimeline|UserVideoTimeline|UserArticlesTweets)(?:[/?#]|$)/;
   var igGraphql = /instagram\.com\/(api\/graphql|graphql\/query)(?:[/?#]|$)/;
   var liActivity = /linkedin\.com\/flagship-web\/in\/([^/?#]+)\/recent-activity(?:\/|$)/;
+  var fbGraphql = /facebook\.com\/api\/graphql\/?(?:[/?#]|$)/;
+  var fbReelsQuery = "ProfileCometAppCollectionReelsRendererPaginationQuery";
+  var fbSeenCursors = {};
+  var fbCaptureCount = 0;
+  var captureEnabled = false;
+  /** Drops unrelated deferred chunks from a Facebook reels batch (~7MB -> ~3MB). */
+  function compactFbPayload(text) {
+    if (!text || text.length < 100000 || text.indexOf('\n') === -1) return text;
+    var keep = [];
+    var lines = text.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.indexOf('aggregated_fb_shorts":{"edges') !== -1 ||
+          (line.indexOf('"feedback"') !== -1 && line.indexOf('"video"') !== -1)) keep.push(line);
+    }
+    return keep.length ? keep.join('\n') : text;
+  }
   function xVars(t) {
     try {
       let i = new URL(t, location.origin).searchParams.get("variables");
@@ -94,11 +111,43 @@
         requestUsername: decodeURIComponent(m[1])
       };
     } catch {}
+    try {
+      if (fbGraphql.test(t)) {
+        let op = headerValue(headers, "x-fb-friendly-name");
+        if (op === fbReelsQuery) {
+          // Handles live in the page URL, not in the GraphQL request.
+          let hm = String(location.pathname || "").match(/^\/([^/?#]+)/);
+          let vars = {};
+          try {
+            let bm = String(body || "").match(/(?:^|&)variables=([^&]+)/);
+            if (bm) vars = JSON.parse(decodeURIComponent(bm[1]));
+          } catch {}
+          return {
+            platform: "facebook",
+            op: "FacebookReels",
+            queryId: void 0,
+            requestUsername: hm ? decodeURIComponent(hm[1]) : void 0,
+            requestCursor: typeof vars.cursor == "string" ? vars.cursor : void 0
+          };
+        }
+      }
+    } catch {}
     return null;
   }
   if (!window.__msListenerInstalled) {
     window.__msListenerInstalled = !0;
     let t = [], i = !1, s = e => {
+      // Nothing is posted while the panel is collapsed — avoids cloning and
+      // shipping multi-megabyte payloads for a UI the user isn't looking at.
+      if (!captureEnabled) return;
+      // Facebook reels responses are large (~7MB). Capture each cursor only
+      // once and cap the total so scrolling many reels cannot slow the page.
+      if (e && e.platform === "facebook") {
+        let key = e.requestCursor || "first";
+        if (fbSeenCursors[key] || fbCaptureCount >= 8) return;
+        fbSeenCursors[key] = !0;
+        fbCaptureCount += 1;
+      }
       i || (t.length >= 30 && t.shift(), t.push(e));
       try {
         window.postMessage(e, location.origin);
@@ -135,7 +184,7 @@
                   platform: info.platform,
                   op: info.op,
                   queryId: info.queryId,
-                  text: u,
+                  text: info.platform === "facebook" ? compactFbPayload(u) : u,
                   userId: info.userId || info.requestUserId,
                   requestUsername: info.requestUsername,
                   requestCursor: info.requestCursor,
@@ -152,63 +201,77 @@
         return n.call(this, r);
       };
     } catch {}
-    // Some pages (notably LinkedIn, together with other injected scripts)
-    // reassign window.fetch after we patch it at document_start. Re-install on
-    // a short interval so capture keeps working for the whole page lifetime.
-    let patchFetch = () => {
-      try {
-        let e = window.fetch;
-        if (typeof e != "function" || e.__msFetchPatched) return;
-        let wrapper = function(n, r) {
-          let o = e.call(this, n, r);
-          try {
-            let url = typeof n == "string" ? n : n instanceof URL ? n.href : n?.url || "";
-            let headers = r?.headers || (n && typeof n == "object" ? n.headers : void 0);
-            let info = identify(url, headers, r?.body);
-            if (info) {
-              o.then(u => {
-                let f = R(u.headers);
-                if (u.ok) return u.clone().text().then(h => {
-                  h && s({
-                    caller: "__x_gql__",
-                    platform: info.platform,
-                    op: info.op,
-                    queryId: info.queryId,
-                    text: h,
-                    limit: f,
-                    userId: info.userId || info.requestUserId,
-                    requestUsername: info.requestUsername,
-                    requestCursor: info.requestCursor
-                  });
-                });
-                (u.status === 429 || f) && s({
+    // Pages and other injected scripts reassign window.fetch at any time —
+    // often before a cold load's first GraphQL request. Define an accessor so
+    // every reassignment is transparently re-wrapped, instead of trying to
+    // guess when the page will overwrite us.
+    let makeFetchWrapper = (original) => {
+      let wrapper = function(n, r) {
+        let o = original.call(this, n, r);
+        try {
+          let url = typeof n == "string" ? n : n instanceof URL ? n.href : n?.url || "";
+          let headers = r?.headers || (n && typeof n == "object" ? n.headers : void 0);
+          let info = identify(url, headers, r?.body);
+          if (info) {
+            o.then(u => {
+              let f = R(u.headers);
+              if (u.ok) return u.clone().text().then(h => {
+                h && s({
                   caller: "__x_gql__",
                   platform: info.platform,
                   op: info.op,
                   queryId: info.queryId,
-                  text: "",
+                  text: info.platform === "facebook" ? compactFbPayload(h) : h,
+                  limit: f,
                   userId: info.userId || info.requestUserId,
                   requestUsername: info.requestUsername,
-                  requestCursor: info.requestCursor,
-                  limit: u.status === 429 && !f?.remain ? {
-                    remain: "0",
-                    reset: String(Math.floor(Date.now() / 1e3) + 300)
-                  } : f
+                  requestCursor: info.requestCursor
                 });
-              }).catch(() => {});
-            }
-          } catch {}
-          return o;
-        };
-        wrapper.__msFetchPatched = true;
-        window.fetch = wrapper;
-      } catch {}
+              });
+              (u.status === 429 || f) && s({
+                caller: "__x_gql__",
+                platform: info.platform,
+                op: info.op,
+                queryId: info.queryId,
+                text: "",
+                userId: info.userId || info.requestUserId,
+                requestUsername: info.requestUsername,
+                requestCursor: info.requestCursor,
+                limit: u.status === 429 && !f?.remain ? {
+                  remain: "0",
+                  reset: String(Math.floor(Date.now() / 1e3) + 300)
+                } : f
+              });
+            }).catch(() => {});
+          }
+        } catch {}
+        return o;
+      };
+      wrapper.__msFetchPatched = true;
+      return wrapper;
     };
-    patchFetch();
-    setTimeout(patchFetch, 100);
-    setTimeout(patchFetch, 800);
-    setInterval(patchFetch, 2000);
+    try {
+      let currentFetch = makeFetchWrapper(window.fetch);
+      let desc = Object.getOwnPropertyDescriptor(window, "fetch");
+      let configurable = !desc || desc.configurable !== false;
+      if (configurable) {
+        Object.defineProperty(window, "fetch", {
+          configurable: true,
+          get: () => currentFetch,
+          set: (v) => {
+            if (typeof v != "function" || v.__msFetchPatched) return;
+            currentFetch = makeFetchWrapper(v);
+          }
+        });
+      } else {
+        window.fetch = currentFetch;
+      }
+    } catch {}
     window.addEventListener("message", ({data: e, origin: n}) => {
+      if (n === location.origin && typeof e == "object" && e?.caller === "__x__" && e.type === "enable_capture") {
+        captureEnabled = !0;
+        return;
+      }
       if (n === location.origin && typeof e == "object" && e?.caller === "__x__" && e.type === "drain_gql") {
         for (i = !0; t.length > 0; ) {
           window.postMessage(t.shift(), location.origin);

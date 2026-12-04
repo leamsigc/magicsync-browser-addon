@@ -202,7 +202,7 @@ async function copyText(): Promise<void> {
         <template v-else>
           <p v-if="parsed.contentHTML" class="whitespace-pre-wrap wrap-break-word" v-html="parsed.contentHTML" />
           <div v-if="media.length > 0" class="relative flex-1 overflow-hidden" :class="[media.length > 1 ? 'grid grid-cols-2 gap-1' : '', tweet.is_quote_status && !tweet.quoted_status_result?.result ? 'rounded-b-2xl border-t' : 'mt-4 rounded-2xl border']">
-            <video v-for="entry in videoMedia" :key="entry.id_str || entry.media_key" controls class="w-full rounded-inherit">
+            <video v-for="entry in videoMedia" :key="entry.id_str || entry.media_key" :poster="entry.media_url || entry.media_url_https" controls class="w-full rounded-inherit">
               <source :src="entry.media_url_https || entry.media_url || entry.url" />
             </video>
             <img v-for="(entry, index) in imageMedia" :key="entry.id_str || entry.media_key || index" :src="entry.media_url_https || entry.media_url || entry.url" class="max-w-full w-full object-cover max-h-[340px]" />

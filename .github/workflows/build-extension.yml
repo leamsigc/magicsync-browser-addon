@@ -39,6 +39,15 @@ jobs:
       - name: Build packages for all supported browsers
         run: pnpm build:all
 
+      # AMO needs the source that produced the minified Firefox package.
+      # Archive the same commit the packages were built from and checksum it.
+      - name: Create AMO source archive
+        run: |
+          VERSION=$(node -p "require('./src/manifest.json').version")
+          git archive --format=zip --prefix="magicsync-source-${VERSION}/" \
+            -o "release/magicsync-source-${VERSION}.zip" HEAD
+          (cd release && sha256sum "magicsync-source-${VERSION}.zip" >> SHA256SUMS.txt)
+
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:

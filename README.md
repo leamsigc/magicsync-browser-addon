@@ -17,7 +17,8 @@ A Vue 3 + shadcn-vue reimplementation of the XOutlier browser extension. It rank
 
 - **X / Twitter** (`x.com`, `twitter.com`) — full support including active timeline sync.
 - **Instagram** (`instagram.com`) — passive capture of profile posts/reels while you browse. The same table, outlier scoring, sorting, exports, and stats-history are used. Instagram's profile payload exposes likes/comments but **not** view counts, so the outlier score falls back to engagement; the Views column shows `0`.
-- **Facebook / LinkedIn** — adapter scaffolds exist in `src/content/lib/platform.ts` for the roadmap; they are not wired up yet.
+- **Facebook** (`facebook.com`) — passive capture of public profile Reels while you browse. Facebook exposes likes/comments/shares but not view counts, so the score falls back to engagement.
+- **LinkedIn** (`linkedin.com`) — passive capture of public profile activity posts. Reactions, comments and reposts are available; impressions are shown only on your own posts, so other profiles use engagement-based scoring.
 
 Instagram collection relies on the page's own GraphQL traffic: open a profile and scroll so posts load. The panel fills automatically, and each subsequent visit records another stats snapshot (visible as a `+N` delta in the Views column).
 
@@ -43,7 +44,7 @@ Every push to `main` rebuilds the extension for all supported browsers and attac
 | `...-zen.zip` | Zen Browser | Same as Firefox |
 | `...-floorp.zip` | Floorp | Same as Firefox |
 
-Each release also includes `SHA256SUMS.txt` so you can verify a download.
+Each release also includes `SHA256SUMS.txt` so you can verify a download, plus an AMO source archive for the Firefox submission.
 
 Chromium-based packages use Manifest V3. Firefox-based packages use Manifest V2, which Firefox loads as a temporary add-on; a permanent Firefox install requires signing through [addons.mozilla.org](https://addons.mozilla.org/developers/). Safari is not included because it requires macOS/Xcode and cannot be installed from a ZIP.
 
@@ -87,10 +88,10 @@ After changing source, run `pnpm build:firefox` again, then in `about:debugging`
 
 ### Firefox permissions and behavior
 
-- The extension requests the `https://magicsync.dev/*` host permission for the shared profile/ingest API, and content-script matches only on `x.com`, `twitter.com`, and their `pro.` subdomains.
+- The extension requests the `https://magicsync.dev/*` host permission for the shared profile/ingest API, and `<all_urls>` so the user can point the Base URL at a self-hosted server. Content-script matches cover only `x.com`, `twitter.com`, `instagram.com`, `facebook.com` and `linkedin.com` (plus their `pro.`, `www.` and `m.` variants).
 - `browser_specific_settings.gecko.id` is pinned in the manifest so the extension keeps the same ID across reloads.
-- Because Firefox content scripts cannot run in the page's JS world via the manifest, the listener that intercepts X's GraphQL traffic is injected as a page script from the content script (and exposed through `web_accessible_resources`). On Chromium the manifest-injected copy runs first and the page-injected copy is a no-op, so behavior is identical across browsers.
-- Signing in: use the X website normally in the same Firefox profile. The extension reads X's own cookies/CSRF token from the page, so no separate credentials are needed.
+- The listener that intercepts the page's GraphQL traffic is declared in the manifest with `world: MAIN` (Firefox 128+), so it runs in the page's JS world without injecting a remote script.
+- Signing in: use the X website normally in the same Firefox profile. For a full timeline the extension reads X's own CSRF cookie and uses it for requests to x.com only; it is never sent to MagicSync.
 
 ### Firefox troubleshooting
 
@@ -98,6 +99,10 @@ After changing source, run `pnpm build:firefox` again, then in `about:debugging`
 - **"Could not load this profile" / rate limit message:** X may throttle requests; log in to X, scroll the profile timeline to populate the local cache, then use the refresh button in the panel header.
 - **CSP or script-injection errors in the console:** make sure you loaded the built `dist/firefox` directory and not the raw `src/` folder.
 - To inspect the background script, use `about:debugging` → MagicSync → **Inspect** (opens the browser console/debugger).
+
+## Privacy
+
+The extension reads public profile and post data on the supported sites and, when **Share public scans** is on, uploads it to the MagicSync community cache. See [PRIVACY.md](PRIVACY.md) for the full policy and the controls.
 
 ## Learn more
 

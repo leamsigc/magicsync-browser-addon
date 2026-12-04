@@ -4,14 +4,14 @@
   "short_name": "MagicSync",
   "description": "Find any X, Instagram, Facebook or LinkedIn profile's top organic posts. Filter boosted posts & copy to AI, CSV, or JSON.",
   "homepage_url": "https://magicsync.dev",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "chromium:manifest_version": 3,
   "firefox:manifest_version": 2,
   "firefox:browser_specific_settings": {
     "gecko": {
       "id": "{bbc73fbf-51e9-4cd1-983b-27f0b7bcc9c7}",
       "data_collection_permissions": {
-        "required": ["none"]
+        "required": ["browsingActivity", "websiteContent"]
       }
     }
   },

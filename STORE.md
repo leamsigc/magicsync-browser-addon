@@ -1,77 +1,83 @@
 # Store metadata
 
-Starter file generated from this template's manifest. STORE.md holds the
-listing material for the Chrome Web Store, Firefox Add-ons, Edge Add-ons and
-the Mac App Store. Every store asks for this material at submission time, so
-keep it current as the code changes instead of rewriting it at the end. A
-line marked TODO is a fact only the owner can supply: the file shows what is
-missing and never invents listing copy, and a value that still starts with
-TODO is skipped, not sent. Items a store takes only on its own dashboard
+Listing material for the Chrome Web Store, Firefox Add-ons (AMO), Edge
+Add-ons and the Mac App Store. Keep it current as the code changes. A line
+marked TODO is a fact only the owner can supply; a value that still starts
+with TODO is skipped, not sent. Items a store takes only on its own dashboard
 (Chrome promo tiles and data-use answers, Edge logo, tiles and properties,
 Apple's App Privacy and age rating) stay by hand and are listed under each
 store below. The HTML comments carry each field's format and limits, and the
 readers ignore them.
 
-Last updated: 2026-11-18
+Last updated: 2026-12-04
 
 ## Listing
 
 - Name: magicsyncdotdev
   <!-- The store title, 100 characters at most on every store. -->
-- Summary: Rank X posts by organic outlier score and copy them to AI.
-  <!-- Chrome's summary, 132 characters at most. It doubles as the Safari
-  subtitle only when it fits 30. -->
+- Summary: Rank any public X, Instagram, Facebook or LinkedIn profile's top organic posts and copy them to AI.
+  <!-- AMO takes 250 characters; Chrome's summary is 132. This one fits both. -->
 - Subtitle: TODO a 30 character App Store subtitle
   <!-- App Store subtitle, 30 characters at most. Without it the Safari push
   leaves the field empty. -->
 - Description:
 
-  TODO two or three short paragraphs of user benefits. Describe what the
-  user sees and gains, not how the code works. Keep every paragraph indented
-  like this one so the readers take them as one field.
+  MagicSync is a research panel for public social profiles. Open an X,
+  Instagram, Facebook or LinkedIn profile and MagicSync captures the posts the
+  page has already loaded, ranks them by an organic outlier score, and shows
+  which posts beat the account's normal engagement. Paid or boosted posts are
+  marked separately, so organic winners are not mixed with promoted reach.
 
-- Category: TODO one per store, for example Productivity (Chrome Web Store,
-  Firefox Add-ons, Edge Add-ons), Utilities (App Store)
-  <!-- One category per store, the store names in parentheses stay out of
-  the value. One of them must be an App Store category (Productivity or
-  Utilities): Apple refuses an upload without a primary category. -->
+  Sort and filter by date range, post type or keyword; compare views, likes,
+  replies, reposts and bookmarks; and export what you find. Copy AI turns the
+  top posts into a ready-to-paste markdown brief, while CSV and JSON exports
+  feed your own spreadsheet or pipeline.
+
+  It works without an account. Your social login stays in the browser:
+  MagicSync reads the profile and post data the page has already loaded and
+  never asks for your password. Public scans can join a shared cache to make
+  the next lookup faster; turn that off any time in Settings → Community cache
+  → Share public scans.
+
+- Category: Social & Communication (Chrome Web Store, Firefox Add-ons, Edge Add-ons)
+  <!-- AMO has no Productivity category. Social & Communication is the
+  closest fit and is also available on Chrome and Edge. -->
 - Language: en
 - License: MIT
-  <!-- A bare SPDX identifier with no trailing period: "MIT." once reached
-  AMO as the license. -->
-- Support email: TODO the address users and reviewers write to
-- Homepage: TODO the project or company site URL
-- Search terms: TODO up to seven terms, comma separated
-  <!-- Comma list. Edge takes at most 7 terms and 21 words in all, and
-  Safari keywords are 100 characters in all. -->
+- Support email: MagicSync@leamsigc.com
+- Support website: https://magicsync.dev/contact
+- Homepage: https://magicsync.dev
+- Search terms: X analytics, Twitter analytics, Instagram analytics, Facebook analytics, LinkedIn analytics, outlier score, social media research
+  <!-- Comma list. Edge takes at most 7 terms and 21 words in all, and Safari
+  keywords are 100 characters in all. -->
 - Screenshots:
   1. TODO screenshots/01.png
-  <!-- One PNG path per numbered line, relative to the project. Chrome takes
-  1280x800 or 640x400, Edge 1280x800 or 640x480, the App Store exactly
-  1280x800, 1440x900, 2560x1600 or 2880x1800 in RGB without alpha and
-  showing the extension in real Safari (a 2880x1800 capture of a Safari
-  window is the simplest way). Chrome and Edge also show 440x280 and
-  1400x560 promo tiles. -->
+  <!-- AMO does not require screenshots during version submission; add one or
+  more on the listing (1280x800 PNG recommended) before or after approval.
+  Chrome takes 1280x800 or 640x400, Edge 1280x800 or 640x480, the App Store
+  exactly 1280x800, 1440x900, 2560x1600 or 2880x1800 in RGB without alpha. -->
 
 ## Privacy and data use
 
-- Privacy policy URL: TODO (Apple requires one on every app, Chrome and Edge
-  once any data is handled)
-  <!-- The only place this URL lives. The readers take the first http or
-  https address on this line, so leave no sample address here. -->
-- Data collected: none
+- Privacy policy URL: https://github.com/leamsigc/magicsync-browser-addon/blob/main/PRIVACY.md
+  <!-- The repo page is public and describes the extension. The site's
+  /privacy-policy is a generic scheduling-platform policy and does not cover
+  the extension yet; publish PRIVACY.md there and swap this URL when it does. -->
+- Data collected: Public profile data (handle, display name, bio, location text, follower and following counts, post count, avatar URL, verified flag) and public posts (text, timestamp, view/like/repost/reply/bookmark/quote counts, reply/quote/promotion flags) from X, Instagram, Facebook and LinkedIn, plus the handles of profiles the user opens. No passwords, cookies, DMs, protected posts, device location or payment data.
   <!-- Every kind of data the extension collects, stores or sends, or none.
   Chrome, Edge and Apple each ask it again on their dashboards. -->
-- Firefox data collection: none
+- Firefox data collection: browsingActivity, websiteContent (required)
   <!-- Mirrors browser_specific_settings.gecko.data_collection_permissions
-  in the manifest. AMO reads the manifest, so the two must agree. -->
+  in src/manifest.json. AMO reads the manifest, so the two must agree. -->
 
 Per store answer sheets, filled from the two lines above:
 
 - Chrome Web Store: the data-usage checkboxes and the three certifications
   on the Privacy practices tab, answered by hand on the developer dashboard.
+  The closest answers are "Website content" and "Browsing activity".
 - Firefox Add-ons: the manifest's data_collection_permissions is the
-  declaration, and AMO reads it from the package.
+  declaration, and AMO reads it from the package. Check "This add-on has a
+  privacy policy" and provide the URL above.
 - Edge Add-ons: the nine data categories and the three certifications on the
   Privacy page, typed once on Partner Center.
 - App Store: App Privacy, "Data Not Collected" when the line above says
@@ -81,63 +87,153 @@ Per store answer sheets, filled from the two lines above:
 
 ### Single purpose
 
-Adds a sidebar panel to the browser.
+Ranks public social profile posts by organic outlier score and exports the
+selected posts to AI, CSV or JSON.
 
 ### Permissions justification
 
 <!-- One bullet per permission, host permission and content script match
 the manifest requests, as the Chrome dashboard and the Edge Privacy page
-ask them. A reason that still starts with TODO is not sent. "Needed for
-the extension to work" fails review on every store. -->
+ask them. -->
 
-- sidePanel: Renders the extension's main interface in the browser side
-  panel. Requested on Chromium only.
-- tabs: TODO reason
-- Content script match <all_urls>: The content script runs on the pages the
-  user visits to render the extension's on-page interface. Narrow this to
-  the specific sites your extension needs before submitting.
+- storage: Stores the panel settings and the user's Base URL in the browser.
+- Host permission https://magicsync.dev/*: Default server for the shared
+  profile cache and public scan uploads.
+- Host permission <all_urls>: The Base URL is user-configurable so a
+  self-hosted MagicSync server can be used instead of magicsync.dev. The
+  extension never reads pages outside the sites listed below; the broad host
+  permission exists for the background requests to that configurable URL.
+- Content script matches on x.com, twitter.com, pro.x.com, pro.twitter.com,
+  instagram.com, facebook.com and linkedin.com: Reads the profile and timeline
+  responses those pages already load, so the panel can rank and export public
+  posts. The content script does not run on other sites.
 
 Remote code: none. Every script ships inside the package, which is the
 answer to the remote code question on Chrome and Edge.
 
-The Firefox build reports one AMO warning (`UNSAFE_VAR_ASSIGNMENT`) for the
-post-text renderer. The renderer escapes all tweet text and entity labels
-before building the markup, and only inserts anchor tags whose href values
-are validated as http(s) URLs, so the HTML is sanitized. The warning is a
-false positive from static analysis of `v-html`; no page content is inserted
-unescaped.
-
 ### Test instructions
 
-TODO the steps a reviewer follows to see the extension work, with test
-credentials when sign-in is required. The Firefox reviewer notes and the
-Edge certification notes below take the same steps.
+1. Load the package and open `https://x.com`, then visit any public profile.
+2. Click **Outliers** in the profile header (or the floating MagicSync
+   button). The panel lists that profile's public posts ranked by organic
+   outlier score.
+3. Change the date range, search, and column sort; click **Copy AI** for the
+   markdown export, or use the CSV/JSON export buttons.
+4. Repeat on a public Instagram profile (scroll so posts load), a public
+   Facebook profile's Reels tab, and a LinkedIn profile's activity tab.
+5. No credentials are required. Public profiles work without signing in.
 
 ## Firefox Add-ons
 
+### AMO submission fields
+
+- Name: magicsyncdotdev
+- Add-on URL: keep the URL AMO assigned to the existing listing.
+- Summary: Rank any public X, Instagram, Facebook or LinkedIn profile's top
+  organic posts and copy them to AI.
+- Description: the three paragraphs in Listing above.
+- Firefox categories: Social & Communication (one is enough; AMO allows two).
+- Firefox for Android categories: none. The panel targets desktop Firefox.
+- Support email: MagicSync@leamsigc.com
+- Support website: https://magicsync.dev/contact
+- License: MIT License
+- This add-on has a privacy policy: yes,
+  https://github.com/leamsigc/magicsync-browser-addon/blob/main/PRIVACY.md
+- This add-on is experimental: no
+- This add-on requires payment, non-free services or hardware: no
+- Compatible platforms: Firefox desktop (Windows, macOS, Linux). Not Android.
+- Source code submission: yes, because the package is bundled/minified. Upload
+  `magicsync-source-1.2.6.zip` from the v1.2.6 release (also attached to the
+  rolling `latest` release).
+- Notes for reviewers: below.
+- Release notes: below.
+
 ### Reviewer notes
 
-Build with `pnpm install` then `pnpm build:firefox`, and load
-`dist/firefox/manifest.json` as a temporary add-on at
-`about:debugging#/runtime/this-firefox`. Visit `https://x.com`, open any public
-profile, and click the "Outliers" button in the profile header to open the
-panel. The panel lists that profile's posts ranked by organic outlier score;
-the "Copy AI" button copies an AI-ready markdown export. Log in to X in the
-same Firefox profile to scan a full timeline. No separate credentials are
-provided or required — public profiles work without an account. Keep the
-build paragraph below: AMO wants a reproducible build for a bundled package.
+MagicSync is a research panel for public social profiles. No account or test
+credentials are required: every feature works on public profiles without
+signing in.
 
-Build from source with Node 22.12.0 and pnpm 10.15.0 (replace both with the
-output of node --version and pnpm --version on the machine that built the
-upload): run pnpm install, then pnpm build:firefox. The upload is
-dist/firefox, byte for byte. Upload the repository at the built commit as the
-source archive.
+How to test:
+
+1. Install the uploaded package in Firefox.
+2. Open https://x.com and visit any public profile, for example
+   https://x.com/mozilla.
+3. Click the "Outliers" button in the profile header, or the floating
+   MagicSync button.
+4. The panel lists that profile's public posts ranked by organic outlier
+   score. Try the date filter, search and column sorting.
+5. Click "Copy AI" to copy a markdown export, or use the CSV/JSON export
+   buttons.
+6. Repeat on a public Instagram profile (open the profile and scroll so posts
+   load), a public Facebook profile's Reels tab, and a LinkedIn profile's
+   activity tab. The panel fills from data the page has already loaded.
+7. Open Settings -> Community cache and turn off "Share public scans". New
+   scans should no longer be uploaded.
+
+Data handling:
+
+- The extension reads profile and post data that the page has already loaded,
+  only on X, Instagram, Facebook and LinkedIn.
+- To open a profile faster, it requests a cached copy from
+  https://magicsync.dev/api/v1/profile/<handle>?platform=<platform>. This
+  request includes the profile handle and platform.
+- When "Share public scans" is on (the default), it uploads the public profile
+  and up to 1,000 public posts to https://magicsync.dev/api/v1/ingest.
+- Requests to MagicSync use credentials: "omit". Social site cookies are never
+  sent to MagicSync.
+- To fetch a full X timeline, the extension uses the page's existing X session
+  (the ct0 cookie) for requests to x.com only. Those requests go to X, not to
+  MagicSync.
+- The Base URL is user-configurable. A self-hosted server receives the same
+  requests instead of magicsync.dev.
+- Protected profiles are skipped. There are no analytics, telemetry, ads or
+  remote code, and no DMs, passwords or payment data.
+- The manifest declares browsingActivity and websiteContent for the profile
+  lookup and the public scan upload. The privacy policy is
+  https://github.com/leamsigc/magicsync-browser-addon/blob/main/PRIVACY.md.
+
+Permissions:
+
+- storage: panel settings and the Base URL.
+- https://magicsync.dev/*: the default profile-cache and ingest API.
+- <all_urls>: the Base URL can point at a self-hosted MagicSync server. The
+  content scripts themselves only match the social sites listed in the
+  manifest.
+- The content scripts run on those social sites to capture the profile and
+  timeline responses the page already loads.
+
+Build and source code:
+
+- The uploaded package is built from the source archive attached to the
+  v1.2.6 GitHub release:
+  https://github.com/leamsigc/magicsync-browser-addon/releases/download/v1.2.6/magicsync-source-1.2.6.zip
+  (the same file is attached to the rolling "latest" release).
+- Build with Node 22.x and pnpm 10.15.0:
+  pnpm install --frozen-lockfile
+  pnpm build:firefox
+- The upload is dist/firefox. The source archive contains src/, scripts/,
+  package.json, pnpm-lock.yaml and the custom vue-sfc-loader.cjs used by the
+  Vue SFC loader. No build step is hidden.
+
+Validator warning:
+
+- AMO reports UNSAFE_VAR_ASSIGNMENT for v-html in
+  src/content/components/TweetCard.vue. The markup is built only by
+  parseTweetText in src/content/lib/format.ts: all post text and entity labels
+  are escaped with escapeHtml, and anchor tags are inserted only for URLs that
+  pass isWebUrl and are escaped as well. No unescaped page content reaches
+  v-html.
+
+Contact: MagicSync@leamsigc.com
 
 ### Release notes
 
-TODO what changed for users in this version, in their words. Write the notes
-here rather than pointing at another section: a pointer reaches AMO
-verbatim.
+First AMO release. MagicSync ranks public X, Instagram, Facebook and LinkedIn
+posts by organic outlier score and exports them to AI, CSV or JSON. This build
+declares the public profile and post data used by the optional community cache
+in Firefox's install prompt. Sharing can be turned off in Settings -> Community
+cache -> Share public scans.
 
 ## Edge Add-ons
 
@@ -148,9 +244,10 @@ Partner Center, because the Publish API takes only packages.
 
 ### Certification notes
 
-TODO the steps the certification team follows to test the extension, with
-test credentials when sign-in is required. The Firefox reviewer notes fit
-here in most cases: paste them rather than pointing at them.
+The Firefox reviewer notes above apply: no credentials are required, and the
+test starts on a public X profile. Repeat on Instagram, Facebook Reels and
+LinkedIn if needed. The extension reads only the data those pages already
+load; the data handling and source-build details are the same.
 
 ### Dashboard checklist
 
@@ -164,6 +261,9 @@ What the Publish API cannot set, typed once on Partner Center:
 - Optional YouTube URL.
 
 ## Safari (Mac App Store)
+
+Safari is not built by this repo: it requires macOS/Xcode and cannot be
+installed from a ZIP. The fields below stay here for a future Safari package.
 
 - Bundle identifier: TODO com.example.my-extension
   <!-- Reverse DNS, permanent once the first build reaches App Store
@@ -204,9 +304,12 @@ answering after Safari relaunches.
 
 ## Version history
 
-One line per version and store attempt with its outcome, newest first, for
-example "0.1.0: Chrome draft uploaded 2026-10-21, AMO upload refused 401 bad
-key pair, Edge draft pending".
+One line per version and store attempt with its outcome, newest first.
 
-- 1.0.0 (unreleased): initial version from the vue template. Not yet
-  submitted to any store.
+- 1.2.6 (2026-12-04): Corrected the Firefox data-collection declaration to
+  browsingActivity + websiteContent, added PRIVACY.md and the MIT LICENSE, and
+  attached an AMO source archive to the release. AMO resubmission pending.
+- 1.2.5: GitHub rolling release with 12 browser packages and SHA256SUMS.txt;
+  AMO listing started.
+- 1.0.1 (tag `1.0.1.-instagram`): Instagram support.
+- 1.0.0 (tag `1.0.0-twitter`): initial Vue 3 rewrite.

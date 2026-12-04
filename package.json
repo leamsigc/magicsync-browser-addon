@@ -1,8 +1,8 @@
 {
   "private": true,
   "name": "magicsyncdotdev",
-  "description": "Find any X profile's top organic outlier posts, filter boosted posts, and copy them to AI, CSV, or JSON.",
-  "version": "1.0.0",
+  "description": "Find any X, Instagram, Facebook or LinkedIn profile's top organic posts. Filter boosted posts and copy them to AI, CSV or JSON.",
+  "version": "1.2.6",
   "license": "MIT",
   "type": "module",
   "dependencies": {
